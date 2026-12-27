@@ -5,6 +5,7 @@ import type {
   ComponentConnector,
   EcuConnector,
   EcuPin,
+  PinTypeKey,
   WireColorDefinition,
 } from '../types';
 import { ComponentConnectorCard } from './ComponentConnectorCard';
@@ -30,6 +31,15 @@ interface ConnectorsDrawerProps {
   onToggleComponentValidated: (c: ComponentConnector) => void;
   onReorderComponents: (orderedIds: number[]) => void;
   onSortComponentsByCode: () => void;
+  // Colors state
+  pinTypes: PinTypeMeta[];
+  activeTypeFilter: PinTypeKey | null;
+  onToggleTypeFilter: (key: PinTypeKey | null) => void;
+  brushType: PinTypeKey | null;
+  onSetBrushType: (key: PinTypeKey | null) => void;
+  onManageColors: () => void;
+  canManageColors: boolean;
+  // Categories / Circuits
   ecuConnectors: EcuConnector[];
   selectedCategory: string | null;
   selectedSubcategory: string | null;
@@ -62,6 +72,13 @@ export function ConnectorsDrawer({
   onToggleComponentValidated,
   onReorderComponents,
   onSortComponentsByCode,
+  pinTypes,
+  activeTypeFilter,
+  onToggleTypeFilter,
+  brushType,
+  onSetBrushType,
+  onManageColors,
+  canManageColors,
   ecuConnectors,
   selectedCategory,
   selectedSubcategory,
@@ -75,6 +92,8 @@ export function ConnectorsDrawer({
   onSelectEcuPin,
   canEdit,
 }: ConnectorsDrawerProps) {
+  const hasAnyActiveFilter = Boolean(activeHighlight || activeTypeFilter || brushType);
+
   return (
     <>
       {/* Sleek collapsed right-edge floating handle when drawer is closed */}
@@ -82,7 +101,7 @@ export function ConnectorsDrawer({
         <button
           type="button"
           onClick={onOpen}
-          title="Abrir panel de conectores y explorador"
+          title="Abrir panel de conectores y colores"
           className="fixed right-0 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-1.5 px-2 py-3 rounded-l-2xl bg-white border border-r-0 border-slate-200 shadow-lg hover:bg-slate-50 text-slate-700 hover:text-slate-900 transition-all cursor-pointer print:hidden"
         >
           <PanelRightOpen className="w-4 h-4 text-sky-600" />
@@ -90,15 +109,15 @@ export function ConnectorsDrawer({
             className="text-[11px] font-bold tracking-wide"
             style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
           >
-            Conectores
+            Conectores y Colores
           </span>
           <span className="font-mono-tech text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-900 text-white">
             {componentConnectors.length}
           </span>
-          {activeHighlight && (
+          {hasAnyActiveFilter && (
             <span
               className="w-2 h-2 rounded-full animate-pulse"
-              style={{ backgroundColor: activeHighlight.accentColor }}
+              style={{ backgroundColor: activeHighlight?.accentColor ?? '#0EA5E9' }}
             />
           )}
         </button>
@@ -106,7 +125,7 @@ export function ConnectorsDrawer({
 
       {/* Right-to-left Slide-Over Drawer (non-blocking so ECU grid stays interactive on the left) */}
       <aside
-        aria-label="Panel lateral de conectores"
+        aria-label="Panel lateral de conectores y colores"
         className={`fixed top-0 right-0 h-screen w-full sm:w-[460px] max-w-[94vw] bg-white border-l border-slate-200 shadow-2xl z-30 flex flex-col transition-transform duration-250 ease-out print:hidden ${
           open ? 'translate-x-0' : 'translate-x-full pointer-events-none'
         }`}
@@ -120,23 +139,27 @@ export function ConnectorsDrawer({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <h3 className="text-xs font-bold text-slate-900 truncate">
-                  Conectores y Explorador
+                  Conectores y Colores
                 </h3>
                 <span className="font-mono-tech text-[10px] font-semibold px-1.5 py-0.2 rounded-md bg-slate-200 text-slate-700">
                   {componentConnectors.length}
                 </span>
               </div>
               <p className="text-[10px] text-slate-500 truncate">
-                Selecciona un conector para iluminar sus pines en la ECU
+                Ilumina pines por conector, color eléctrico, categoría o circuito
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
-            {activeHighlight && (
+            {hasAnyActiveFilter && (
               <button
                 type="button"
-                onClick={onClearAll}
+                onClick={() => {
+                  onClearAll();
+                  onToggleTypeFilter(null);
+                  onSetBrushType(null);
+                }}
                 className="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 cursor-pointer"
               >
                 Limpiar
@@ -145,7 +168,7 @@ export function ConnectorsDrawer({
             <button
               type="button"
               onClick={onClose}
-              title="Colapsar / cerrar panel de conectores"
+              title="Colapsar / cerrar panel"
               className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 transition-colors cursor-pointer"
             >
               <PanelRightClose className="w-4 h-4" />
@@ -175,6 +198,13 @@ export function ConnectorsDrawer({
             onAddComponent={onAddComponent}
             onReorderComponents={onReorderComponents}
             onSortComponentsByCode={onSortComponentsByCode}
+            pinTypes={pinTypes}
+            activeTypeFilter={activeTypeFilter}
+            onToggleTypeFilter={onToggleTypeFilter}
+            brushType={brushType}
+            onSetBrushType={onSetBrushType}
+            onManageColors={onManageColors}
+            canManageColors={canManageColors}
             ecuConnectors={ecuConnectors}
             selectedCategory={selectedCategory}
             selectedSubcategory={selectedSubcategory}

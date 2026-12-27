@@ -85,22 +85,22 @@ declare global {
 
 export function computeEffectivePlanLimits(
   plan: Pick<PlanRecord, 'pricing_mode' | 'price_usd' | 'price_per_ecu_usd' | 'max_ecus'> | null,
-  contractedEcus: number
+  approvedEcusCount: number
 ): { maxEcus: number | null; monthlyPriceUsd: number } {
-  const safeCount = Math.max(1, Number(contractedEcus) || 1);
+  const billableCount = Math.max(1, Number(approvedEcusCount) || 0);
   if (!plan) {
-    return { maxEcus: safeCount, monthlyPriceUsd: safeCount * 20 };
+    return { maxEcus: null, monthlyPriceUsd: billableCount * 20 };
   }
   if (plan.pricing_mode === 'per_ecu') {
-    // Ningún plan impone tope de ECUs: el cliente paga exactamente las ECUs que elija × precio/ECU
+    // Ningún plan tiene límite de ECUs: el cliente paga $20/mes × cada ECU aprobada (sin tope)
     const unit = Number(plan.price_per_ecu_usd || 20);
     return {
-      maxEcus: safeCount,
-      monthlyPriceUsd: Number((safeCount * unit).toFixed(2)),
+      maxEcus: null,
+      monthlyPriceUsd: Number((billableCount * unit).toFixed(2)),
     };
   }
   return {
-    maxEcus: plan.max_ecus,
+    maxEcus: null,
     monthlyPriceUsd: Number(plan.price_usd || 0),
   };
 }
@@ -212,10 +212,7 @@ export async function buildAuthUserContext(userId: number): Promise<AuthUserCont
   const notExpired = !rawExpires || new Date(rawExpires).getTime() > Date.now();
   const subscriptionActive = isAdmin || (rawStatus === 'active' && notExpired);
 
-  const { maxEcus: planMaxEcus, monthlyPriceUsd } = computeEffectivePlanLimits(
-    plan,
-    effectiveContractedEcus
-  );
+  const { maxEcus: planMaxEcus, monthlyPriceUsd } = computeEffectivePlanLimits(plan, ecusUsed);
 
   const maxEcus = isAdmin ? null : planMaxEcus;
   const remainingEcus = maxEcus === null ? null : Math.max(0, maxEcus - ecusUsed);

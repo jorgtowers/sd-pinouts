@@ -8,7 +8,6 @@ import {
   Download,
   KeyRound,
   Lock,
-  Minus,
   Palette,
   Plus,
   Printer,
@@ -38,9 +37,6 @@ export function UserDashboard({
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [technicians, setTechnicians] = useState<TechnicianRow[]>([]);
 
-  // Per-ECU quantity state for dynamic pricing plans
-  const [ecuQuantity, setEcuQuantity] = useState<number>(Math.max(1, user.contracted_ecus || 1));
-
   // Profile form
   const [fullName, setFullName] = useState(user.full_name);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -54,10 +50,6 @@ export function UserDashboard({
   const [techCanExport, setTechCanExport] = useState(false);
   const [addingTech, setAddingTech] = useState(false);
   const [changingPlanId, setChangingPlanId] = useState<number | null>(null);
-
-  useEffect(() => {
-    setEcuQuantity(Math.max(1, user.contracted_ecus || 1));
-  }, [user.contracted_ecus]);
 
   const loadData = useCallback(async () => {
     try {
@@ -95,17 +87,12 @@ export function UserDashboard({
     }
   };
 
-  const handleChangePlan = async (plan: SubscriptionPlan, customQty?: number) => {
+  const handleChangePlan = async (plan: SubscriptionPlan) => {
     setChangingPlanId(plan.id);
     try {
-      const qty = plan.pricing_mode === 'per_ecu' ? (customQty ?? ecuQuantity) : undefined;
-      const updated = await api.changePlan(plan.id, qty);
+      const updated = await api.changePlan(plan.id);
       onUserUpdated(updated);
-      const total =
-        plan.pricing_mode === 'per_ecu'
-          ? plan.price_per_ecu_usd * (qty ?? 1)
-          : plan.price_usd;
-      onToast(`Suscripción actualizada: ${plan.name} ($${total}/mes)`);
+      onToast(`Suscripción actualizada: ${plan.name} ($${updated.permissions.monthly_price_usd}/mes)`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Error al cambiar de plan');
     } finally {
@@ -223,7 +210,7 @@ export function UserDashboard({
                   <span className="text-xs text-slate-500">USD / mes</span>
                   {user.plan.pricing_mode === 'per_ecu' && (
                     <span className="text-xs text-emerald-700 font-medium ml-1">
-                      ({permissions.contracted_ecus} ECU(s) × ${user.plan.price_per_ecu_usd})
+                      (${user.plan.price_per_ecu_usd}/ECU × {Math.max(1, permissions.ecus_used)} ECU(s) · Sin límite)
                     </span>
                   )}
                   {user.subscription_expires_at && (
@@ -319,8 +306,9 @@ export function UserDashboard({
               {plans.map((p) => {
                 const isCurrent = user.plan_id === p.id;
                 const isPerEcu = p.pricing_mode === 'per_ecu';
-                const qtyChanged = isCurrent && isPerEcu && ecuQuantity !== user.contracted_ecus;
-                const computedPrice = isPerEcu ? p.price_per_ecu_usd * ecuQuantity : p.price_usd;
+                const computedPrice = isPerEcu
+                  ? p.price_per_ecu_usd * Math.max(1, permissions.ecus_used)
+                  : p.price_usd;
 
                 return (
                   <div
@@ -342,53 +330,24 @@ export function UserDashboard({
                       </div>
 
                       <div className="mt-2 font-mono-tech text-2xl font-bold text-slate-900">
-                        ${computedPrice}
-                        <span className="text-xs font-normal text-slate-500">/mes</span>
+                        ${isPerEcu ? p.price_per_ecu_usd : computedPrice}
+                        <span className="text-xs font-normal text-slate-500">
+                          {isPerEcu ? '/ECU/mes' : '/mes'}
+                        </span>
                       </div>
                       {isPerEcu && (
                         <div className="text-[11px] font-semibold text-emerald-700 mt-0.5">
-                          ${p.price_per_ecu_usd}/mes × {ecuQuantity} ECU(s)
+                          Sin límite de ECUs · Total actual: ${computedPrice}/mes
                         </div>
                       )}
 
                       <p className="text-[11px] text-slate-600 mt-1.5">{p.description}</p>
 
-                      {isPerEcu && (
-                        <div className="mt-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-semibold text-slate-700">
-                            Cantidad de ECUs:
-                          </span>
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setEcuQuantity((q) => Math.max(1, q - 1))}
-                              className="w-6 h-6 rounded-md border border-slate-300 bg-white flex items-center justify-center hover:bg-slate-100 cursor-pointer"
-                            >
-                              <Minus className="w-3 h-3" />
-                            </button>
-                            <input
-                              type="number"
-                              min={1}
-                              value={ecuQuantity}
-                              onChange={(e) => setEcuQuantity(Math.max(1, Number(e.target.value) || 1))}
-                              className="w-12 text-center font-mono-tech text-xs font-bold rounded-md border border-slate-300 bg-white py-0.5"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setEcuQuantity((q) => q + 1)}
-                              className="w-6 h-6 rounded-md border border-slate-300 bg-white flex items-center justify-center hover:bg-slate-100 cursor-pointer"
-                            >
-                              <Plus className="w-3 h-3" />
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
                       <ul className="mt-3 space-y-1.5 text-xs text-slate-700">
                         <li className="flex items-center gap-1.5">
                           <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                           {isPerEcu
-                            ? `${ecuQuantity} ECU(s) elegidas (sin tope máximo)`
+                            ? 'Sin límite de ECUs (pagas $20/mes por cada ECU aprobada)'
                             : 'Sin límite de ECUs aprobadas'}
                         </li>
                         <li className="flex items-center gap-1.5">
@@ -436,21 +395,19 @@ export function UserDashboard({
 
                     <button
                       type="button"
-                      disabled={(isCurrent && !qtyChanged) || changingPlanId === p.id}
-                      onClick={() => handleChangePlan(p, isPerEcu ? ecuQuantity : undefined)}
+                      disabled={isCurrent || changingPlanId === p.id}
+                      onClick={() => handleChangePlan(p)}
                       className={`mt-4 w-full py-2 px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer disabled:cursor-default ${
-                        isCurrent && !qtyChanged
+                        isCurrent
                           ? 'bg-emerald-100 text-emerald-800'
                           : 'bg-slate-900 text-white hover:bg-slate-800'
                       }`}
                     >
                       {changingPlanId === p.id
                         ? 'Actualizando...'
-                        : qtyChanged
-                          ? `Actualizar a ${ecuQuantity} ECU(s) ($${computedPrice}/mes)`
-                          : isCurrent
-                            ? 'Plan activo'
-                            : `Elegir ${p.name}`}
+                        : isCurrent
+                          ? 'Plan activo'
+                          : `Elegir ${p.name}`}
                     </button>
                   </div>
                 );

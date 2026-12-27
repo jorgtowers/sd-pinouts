@@ -38,7 +38,6 @@ import { EcuCatalogView } from './components/EcuCatalogView';
 import { EcuConnectorModal } from './components/EcuConnectorModal';
 import { EcuGrid, type CellDensity } from './components/EcuGrid';
 import { ExcelImportModal } from './components/ExcelImportModal';
-import { LegendBar } from './components/LegendBar';
 import { PinColorsModal, type ColorModalTab } from './components/PinColorsModal';
 import { PinEditorDrawer } from './components/PinEditorDrawer';
 import { type ExplorerTab } from './components/PinExplorerPanel';
@@ -1107,7 +1106,7 @@ export function App() {
                       className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer shadow-2xs print:hidden ${
                         connectorsDrawerOpen
                           ? 'bg-sky-600 text-white border-sky-700 hover:bg-sky-700'
-                          : activeHighlight
+                          : activeHighlight || activeTypeFilter || brushType
                             ? 'bg-sky-50 text-sky-900 border-sky-300 hover:bg-sky-100'
                             : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
                       }`}
@@ -1117,7 +1116,7 @@ export function App() {
                       ) : (
                         <PanelRightOpen className="w-3.5 h-3.5" />
                       )}
-                      Conectores
+                      Conectores y Colores
                       <span
                         className={`font-mono-tech text-[10px] px-1.5 py-0.2 rounded-md ${
                           connectorsDrawerOpen
@@ -1416,25 +1415,43 @@ export function App() {
                   </div>
                 )}
 
-                <LegendBar
-                  pinTypes={pinTypes}
-                  activeTypeFilter={activeTypeFilter}
-                  onToggleTypeFilter={(t) => {
-                    setActiveTypeFilter(t);
-                    if (t) clearAllHighlights();
-                  }}
-                  brushType={brushType}
-                  onSetBrushType={(t) => {
-                    setBrushType(t);
-                    if (t) setPasteModeActive(false);
-                  }}
-                  onManageColors={() => {
-                    setColorsModalTab('pin_types');
-                    setColorsModalOpen(true);
-                  }}
-                  canEdit={canEditThisVehicle}
-                  canManageColors={canManageColors}
-                />
+                {/* Compact active color filter pill when Drawer is closed */}
+                {activeTypeFilter && !connectorsDrawerOpen && (
+                  <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 shadow-2xs print:hidden">
+                    <div className="flex items-center gap-2 text-xs">
+                      <span
+                        className="w-3 h-3 rounded-xs border border-black/15 shrink-0"
+                        style={{
+                          backgroundColor: getPinTypeMeta(activeTypeFilter, pinTypeMap).solidHex,
+                        }}
+                      />
+                      <span className="font-semibold text-slate-900">
+                        Filtrando color: {getPinTypeMeta(activeTypeFilter, pinTypeMap).label}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExplorerTab('colors');
+                          setConnectorsDrawerOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 text-[11px] font-semibold hover:bg-sky-100 cursor-pointer"
+                      >
+                        <PanelRightOpen className="w-3 h-3" />
+                        Ver colores
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTypeFilter(null)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                        Quitar
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {canEditThisVehicle && brushType && (
                   <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-2 text-xs text-amber-900 flex items-center justify-between">
@@ -1909,6 +1926,22 @@ export function App() {
           onToggleComponentValidated={handleToggleComponentValidated}
           onReorderComponents={(ids) => handleReorderComponentConnectors(ids)}
           onSortComponentsByCode={handleSortComponentConnectorsByCode}
+          pinTypes={pinTypes}
+          activeTypeFilter={activeTypeFilter}
+          onToggleTypeFilter={(t) => {
+            setActiveTypeFilter(t);
+            if (t) clearAllHighlights();
+          }}
+          brushType={brushType}
+          onSetBrushType={(t) => {
+            setBrushType(t);
+            if (t) setPasteModeActive(false);
+          }}
+          onManageColors={() => {
+            setColorsModalTab('pin_types');
+            setColorsModalOpen(true);
+          }}
+          canManageColors={canManageColors}
           ecuConnectors={vehicleDetail.ecu_connectors}
           selectedCategory={selectedCategory}
           selectedSubcategory={selectedSubcategory}

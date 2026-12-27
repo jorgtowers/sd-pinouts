@@ -243,7 +243,7 @@ authRouter.post('/change-plan', requireAuth, async (req, res) => {
         price_per_ecu_usd: Number(newPlan.price_per_ecu_usd ?? 20),
         max_ecus: newPlan.max_ecus,
       },
-      nextContracted
+      user.permissions.ecus_used
     );
 
     if (nextMax !== null && user.permissions.ecus_used > nextMax) {

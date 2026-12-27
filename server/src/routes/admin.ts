@@ -45,7 +45,10 @@ adminRouter.get('/overview', async (_req, res) => {
         (SELECT COALESCE(SUM(
             CASE
               WHEN sp.pricing_mode = 'per_ecu'
-                THEN sp.price_per_ecu_usd * GREATEST(COALESCE(u.contracted_ecus, 1), 1)
+                THEN sp.price_per_ecu_usd * GREATEST(
+                  (SELECT COUNT(*) FROM user_vehicle_access uva WHERE uva.user_id = u.id AND uva.status = 'approved'),
+                  1
+                )
               ELSE sp.price_usd
             END
           ), 0)::float
@@ -94,7 +97,7 @@ adminRouter.get('/users', async (_req, res) => {
                 price_per_ecu_usd: Number(r.plan_price_per_ecu_usd ?? 20),
                 max_ecus: r.plan_max_ecus,
               },
-              Number(r.contracted_ecus ?? 1)
+              Number(r.ecus_count ?? 0)
             )
           : { maxEcus: null, monthlyPriceUsd: 0 };
 
