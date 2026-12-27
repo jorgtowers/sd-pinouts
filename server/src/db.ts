@@ -8,11 +8,65 @@ dotenv.config();
 
 const { Pool } = pg;
 
-export const pool = new Pool({
-  connectionString:
-    process.env.DATABASE_URL ||
-    'postgresql://pinouts:pinouts_secret@localhost:5434/pinouts_db',
-});
+function shouldUseSsl(connectionTarget: string): boolean {
+  const envSsl = process.env.DB_SSL?.trim().toLowerCase();
+  if (envSsl === 'false' || envSsl === '0') return false;
+  if (envSsl === 'true' || envSsl === '1') return true;
+  return (
+    /supabase\.(co|com)/i.test(connectionTarget) ||
+    /sslmode=(require|verify-ca|verify-full)/i.test(connectionTarget)
+  );
+}
+
+function stripSslModeParam(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.searchParams.delete('sslmode');
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+function buildPoolConfig(): pg.PoolConfig {
+  const isServerless = process.env.VERCEL === '1';
+  const baseLimits: pg.PoolConfig = {
+    max: Number(process.env.DB_POOL_MAX || (isServerless ? 5 : 10)),
+    idleTimeoutMillis: isServerless ? 10_000 : 30_000,
+    connectionTimeoutMillis: 10_000,
+  };
+
+  const rawDatabaseUrl = process.env.DATABASE_URL?.trim();
+  if (rawDatabaseUrl) {
+    const useSsl = shouldUseSsl(rawDatabaseUrl);
+    return {
+      ...baseLimits,
+      connectionString: useSsl ? stripSslModeParam(rawDatabaseUrl) : rawDatabaseUrl,
+      ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+    };
+  }
+
+  const dbHost = process.env.DB_HOST?.trim();
+  if (dbHost) {
+    const useSsl = shouldUseSsl(dbHost);
+    return {
+      ...baseLimits,
+      host: dbHost,
+      port: Number(process.env.DB_PORT || 5432),
+      user: process.env.DB_USERNAME?.trim() || process.env.DB_USER?.trim() || 'postgres',
+      password: process.env.DB_PASSWORD ?? '',
+      database: process.env.DB_DATABASE?.trim() || process.env.DB_NAME?.trim() || 'postgres',
+      ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+    };
+  }
+
+  return {
+    ...baseLimits,
+    connectionString: 'postgresql://pinouts:pinouts_secret@localhost:5434/pinouts_db',
+  };
+}
+
+export const pool = new Pool(buildPoolConfig());
 
 export function indexToAlpha(index: number): string {
   let n = index;

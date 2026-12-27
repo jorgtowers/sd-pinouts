@@ -1,13 +1,27 @@
 {
-  "name": "auto-pinouts-studio",
+  "name": "sd-pinouts",
   "version": "1.0.0",
   "private": true,
+  "description": "PinoutLab — Documentación de ECUs y Conectores Automotrices (React + Express + PostgreSQL/Supabase)",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
-    "install:all": "npm --prefix server install && npm --prefix client install",
+    "db:setup": "npm --prefix server run db:setup",
+    "db:setup:supabase": "npm --prefix server run db:setup:supabase",
+    "db:sync:compare": "node scripts/sync-local-to-supabase.mjs",
+    "db:sync:supabase": "node scripts/sync-local-to-supabase.mjs --sync",
+    "db:sync:supabase:upsert": "node scripts/sync-local-to-supabase.mjs --sync --upsert",
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
     "dev:server": "npm --prefix server run dev",
     "dev:client": "npm --prefix client run dev",
-    "build": "npm --prefix server run build && npm --prefix client run build"
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "vercel:build": "node scripts/vercel-build.mjs",
+    "supabase:login": "npx supabase login",
+    "supabase:link": "node scripts/supabase-link.mjs",
+    "supabase:db:push": "npx supabase db push --yes",
+    "supabase:sync:docker": "powershell -ExecutionPolicy Bypass -File scripts/supabase-sync-from-docker.ps1"
   }
 }

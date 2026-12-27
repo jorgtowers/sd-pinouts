@@ -31,3 +31,11 @@ npm run dev:client
 ```
 
 Abre en tu navegador: `http://localhost:5173`
+
+## Despliegue en Vercel + Supabase (producción cloud)
+
+Guía completa paso a paso (proyecto independiente): [deploy/VERCEL.md](deploy/VERCEL.md)
+
+- Frontend React/Vite (`client/dist`) + API Express serverless (`api/index.js`, `api/health.js`, `api/warm.js`) en un mismo proyecto de Vercel.
+- Migraciones SQL de Supabase en `supabase/migrations/` y build automatizado en `scripts/vercel-build.mjs`.
+- Plantilla de variables de entorno: [.env.vercel.example](.env.vercel.example).

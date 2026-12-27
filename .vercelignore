@@ -1,0 +1,7 @@
+server/dist/**/*.map
+**/.env
+**/.env.local
+**/.env.*.local
+**/.env.supabase
+supabase/.temp
+docker-compose.yml

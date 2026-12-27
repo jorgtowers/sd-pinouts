@@ -15,7 +15,7 @@ import type {
   WireColorTranslation,
 } from '../types';
 
-const BASE = '/api';
+const BASE = import.meta.env.VITE_API_URL || '/api';
 const TOKEN_STORAGE_KEY = 'pinoutlab_auth_token';
 
 export function getAuthToken(): string | null {

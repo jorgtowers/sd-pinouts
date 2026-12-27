@@ -1,0 +1,37 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "version": 2,
+  "installCommand": "npm install && npm install --prefix server && npm install --prefix client",
+  "buildCommand": "npm run vercel:build",
+  "outputDirectory": "client/dist",
+  "framework": null,
+  "env": {
+    "DB_HOST": "aws-0-us-west-2.pooler.supabase.com",
+    "DB_PORT": "6543",
+    "DB_USERNAME": "postgres.qyvcgwobeavdhrowtkkw",
+    "DB_DATABASE": "postgres",
+    "DB_SSL": "true",
+    "SUPABASE_PROJECT_REF": "qyvcgwobeavdhrowtkkw"
+  },
+  "rewrites": [
+    { "source": "/api/health", "destination": "/api/health" },
+    { "source": "/api/warm", "destination": "/api/warm" },
+    { "source": "/api/(.*)", "destination": "/api/index" },
+    { "source": "/((?!api)(?!assets)(?!.*\\..*).*)", "destination": "/index.html" }
+  ],
+  "functions": {
+    "api/health.js": {
+      "maxDuration": 10
+    },
+    "api/warm.js": {
+      "maxDuration": 30,
+      "memory": 1024,
+      "includeFiles": "{server/package.json,server/dist/**,server/node_modules/**}"
+    },
+    "api/index.js": {
+      "maxDuration": 30,
+      "memory": 1024,
+      "includeFiles": "{server/package.json,server/dist/**,server/node_modules/**}"
+    }
+  }
+}

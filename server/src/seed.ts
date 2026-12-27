@@ -371,6 +371,7 @@ export async function seedPlansAndUsersIfEmpty(): Promise<number | null> {
       `INSERT INTO users
          (full_name, email, password_hash, role, is_active, plan_id, subscription_status, can_create, can_edit, can_export, notes)
        VALUES ($1, $2, $3, 'admin', TRUE, $4, 'active', TRUE, TRUE, TRUE, $5)
+       ON CONFLICT (email) DO NOTHING
        RETURNING id`,
       [
         'Administrador Principal',
@@ -380,12 +381,18 @@ export async function seedPlansAndUsersIfEmpty(): Promise<number | null> {
         'Cuenta administradora del sistema',
       ]
     );
-    adminId = adminRes.rows[0].id;
+    if (adminRes.rows.length > 0) {
+      adminId = adminRes.rows[0].id;
+    } else {
+      const existingAdmin = await pool.query("SELECT id FROM users WHERE email = 'admin@pinoutlab.com'");
+      adminId = existingAdmin.rows[0]?.id ?? null;
+    }
 
     const subRes = await pool.query(
       `INSERT INTO users
          (full_name, email, password_hash, role, is_active, plan_id, subscription_status, subscription_expires_at, can_create, can_edit, can_export, notes)
        VALUES ($1, $2, $3, 'subscriber', TRUE, $4, 'active', NOW() + INTERVAL '30 days', TRUE, TRUE, TRUE, $5)
+       ON CONFLICT (email) DO NOTHING
        RETURNING id`,
       [
         'Taller Demo (Suscriptor)',
@@ -395,12 +402,17 @@ export async function seedPlansAndUsersIfEmpty(): Promise<number | null> {
         'Cuenta suscriptor de demostración (Plan Inicial $20 - 10 ECUs)',
       ]
     );
-    const subscriberId: number = subRes.rows[0].id;
+    let subscriberId: number | null = subRes.rows[0]?.id ?? null;
+    if (!subscriberId) {
+      const existingSub = await pool.query("SELECT id FROM users WHERE email = 'suscriptor@pinoutlab.com'");
+      subscriberId = existingSub.rows[0]?.id ?? null;
+    }
 
     await pool.query(
       `INSERT INTO users
          (full_name, email, password_hash, role, is_active, plan_id, subscription_status, parent_subscriber_id, can_create, can_edit, can_export, notes)
-       VALUES ($1, $2, $3, 'technician', TRUE, $4, 'active', $5, FALSE, FALSE, FALSE, $6)`,
+       VALUES ($1, $2, $3, 'technician', TRUE, $4, 'active', $5, FALSE, FALSE, FALSE, $6)
+       ON CONFLICT (email) DO NOTHING`,
       [
         'Carlos Técnico (Solo Lectura)',
         'tecnico@pinoutlab.com',
