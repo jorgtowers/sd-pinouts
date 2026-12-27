@@ -1156,41 +1156,47 @@ export function AdminDashboard({
 
                       <div className="mt-4 space-y-2 text-xs border-t border-slate-100 pt-3">
                         <div className="flex items-center justify-between">
-                          <span className="text-slate-500">Tope de ECUs</span>
+                          <span className="text-slate-500">Límite de ECUs</span>
                           <span className="font-mono-tech font-bold text-slate-900">
-                            {p.max_ecus === null ? 'Ilimitadas' : `Hasta ${p.max_ecus} ECUs`}
+                            {p.max_ecus === null ? 'Sin límite' : `Hasta ${p.max_ecus} ECUs`}
                           </span>
                         </div>
                         <div className="flex items-center justify-between">
-                          <span className="text-slate-500">Pines y cables a colores</span>
-                          <span className={`inline-flex items-center gap-1 font-semibold ${p.allow_colors ? 'text-emerald-700' : 'text-slate-400'}`}>
-                            <Palette className="w-3 h-3" /> {p.allow_colors ? 'Sí' : 'No (B/N)'}
+                          <span className="text-slate-500">Impresión a colores</span>
+                          <span className={`inline-flex items-center gap-1 font-semibold ${p.allow_colors ? 'text-emerald-700' : 'text-slate-500'}`}>
+                            <Palette className="w-3 h-3" /> {p.allow_colors ? 'A colores' : 'Blanco y Negro'}
                           </span>
                         </div>
                         <div className="flex items-center justify-between">
-                          <span className="text-slate-500">Conectores externos</span>
+                          <span className="text-slate-500">Conectores al imprimir</span>
                           <span className={`inline-flex items-center gap-1 font-semibold ${p.allow_connectors ? 'text-emerald-700' : 'text-slate-400'}`}>
-                            <Cable className="w-3 h-3" /> {p.allow_connectors ? 'Sí' : 'No'}
+                            <Cable className="w-3 h-3" /> {p.allow_connectors ? 'Incluidos' : 'No'}
                           </span>
                         </div>
                         <div className="flex items-center justify-between">
                           <span className="text-slate-500">Diagrama de cableado</span>
                           <span className={`inline-flex items-center gap-1 font-semibold ${p.allow_wiring_diagram ? 'text-emerald-700' : 'text-slate-400'}`}>
-                            {p.allow_wiring_diagram ? 'Sí' : 'Bloqueado'}
+                            {p.allow_wiring_diagram ? 'Habilitado' : 'Bloqueado'}
                           </span>
                         </div>
                         <div className="flex items-center justify-between">
-                          <span className="text-slate-500">Imprimir / Descargar</span>
-                          <span className={`inline-flex items-center gap-1 font-semibold ${p.allow_export || p.allow_print ? 'text-emerald-700' : 'text-red-600'}`}>
-                            {p.allow_export || p.allow_print ? (
+                          <span className="text-slate-500">Descargar PNG / SVG</span>
+                          <span className={`inline-flex items-center gap-1 font-semibold ${p.allow_export ? 'text-emerald-700' : 'text-red-600'}`}>
+                            {p.allow_export ? (
                               <>
                                 <Download className="w-3 h-3" /> Habilitado
                               </>
                             ) : (
                               <>
-                                <Printer className="w-3 h-3" /> Bloqueado
+                                <Lock className="w-3 h-3" /> Bloqueado
                               </>
                             )}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500">Imprimir reportes</span>
+                          <span className={`inline-flex items-center gap-1 font-semibold ${p.allow_print ? 'text-emerald-700' : 'text-red-600'}`}>
+                            <Printer className="w-3 h-3" /> {p.allow_print ? 'Habilitado' : 'Bloqueado'}
                           </span>
                         </div>
                       </div>
@@ -1618,7 +1624,7 @@ export function AdminDashboard({
                     onChange={(e) => setPAllowColors(e.target.checked)}
                     className="accent-slate-900"
                   />
-                  <span>Pines y cables a colores</span>
+                  <span>Impresión a colores (si no: B/N)</span>
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
@@ -1627,7 +1633,7 @@ export function AdminDashboard({
                     onChange={(e) => setPAllowConnectors(e.target.checked)}
                     className="accent-slate-900"
                   />
-                  <span>Conectores externos</span>
+                  <span>Incluir conectores al imprimir</span>
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input

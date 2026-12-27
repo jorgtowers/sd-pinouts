@@ -310,17 +310,17 @@ export function App() {
   const canCreate = Boolean(currentUser?.permissions.can_create);
   const canClone = Boolean(currentUser?.permissions.can_clone);
   const canManageColors = Boolean(currentUser?.permissions.can_manage_colors);
-  const canViewColors = Boolean(currentUser?.permissions.can_view_colors);
-  const canViewConnectors = Boolean(currentUser?.permissions.can_view_connectors);
+  // En pantalla TODOS ven la interfaz normal a colores; estos flags controlan reportes e impresión por nivel
+  const canPrintColors = Boolean(currentUser?.permissions.can_view_colors);
+  const canPrintConnectors = Boolean(currentUser?.permissions.can_view_connectors);
   const canViewWiringDiagram = Boolean(currentUser?.permissions.can_view_wiring_diagram);
-  const monochrome = !canViewColors;
-
-  useEffect(() => {
-    if (!canViewConnectors && explorerTab === 'connectors') {
-      setExplorerTab('categories');
-      setActiveComponentId(null);
-    }
-  }, [canViewConnectors, explorerTab]);
+  const printTierClass = !canPrint
+    ? 'print-tier-none'
+    : !canPrintColors
+      ? 'print-tier-bw'
+      : canExport
+        ? 'print-tier-full'
+        : 'print-tier-color';
 
   const activeComponent = useMemo(() => {
     if (!vehicleDetail || activeComponentId === null) return null;
@@ -833,7 +833,7 @@ export function App() {
   }
 
   return (
-    <div className={`min-h-screen flex bg-slate-50 text-slate-900 ${!canPrint ? 'no-print-allowed' : ''}`}>
+    <div className={`app-shell-root min-h-screen flex bg-slate-50 text-slate-900 ${printTierClass}`}>
       <Sidebar
         currentUser={currentUser}
         activeView={activeView}
@@ -1134,15 +1134,19 @@ export function App() {
                       </button>
                     </div>
 
-                    {/* Basic Tabular Pinout Report Button (Available to all plans including Plan Inicial) */}
+                    {/* Report / Print Button (Enforces tier: B/W Basic Report vs Color Report + Connectors) */}
                     <button
                       type="button"
                       onClick={() => setBasicReportOpen(true)}
-                      title="Ver reporte tabular básico de pines de esta ECU"
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
+                      title={
+                        canPrintColors
+                          ? 'Abrir reporte técnico a colores e imprimir'
+                          : 'Abrir reporte básico en Blanco y Negro e imprimir'
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-50 transition-colors cursor-pointer print:hidden"
                     >
                       <FileText className="w-3.5 h-3.5" />
-                      Reporte Básico
+                      {canPrintColors ? 'Reporte Color' : 'Reporte Básico (B/N)'}
                     </button>
 
                     {/* Classic Color Wiring Diagram Button (Plan Ilimitado / Admin only) */}
@@ -1152,7 +1156,7 @@ export function App() {
                           type="button"
                           onClick={() => setWiringModalOpen(true)}
                           title="Abrir diagrama clásico de cableado a colores (ECU ↔ Conectores)"
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-sky-300 bg-sky-50 text-sky-800 text-xs font-semibold hover:bg-sky-100 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-sky-300 bg-sky-50 text-sky-800 text-xs font-semibold hover:bg-sky-100 transition-colors cursor-pointer print:hidden"
                         >
                           <Cable className="w-3.5 h-3.5" />
                           Diagrama Cableado
@@ -1168,23 +1172,33 @@ export function App() {
                           setActiveView('user_panel');
                         }}
                         title="Disponible en el Plan Ilimitado"
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-100 text-slate-500 text-xs font-semibold hover:bg-slate-200 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-100 text-slate-500 text-xs font-semibold hover:bg-slate-200 transition-colors cursor-pointer print:hidden"
                       >
                         <Lock className="w-3.5 h-3.5" />
                         Diagrama (Ilimitado)
                       </button>
                     )}
 
-                    {/* Print Button (Plan Ilimitado / Admin only) */}
+                    {/* Direct Print Button (respects plan print tier: B/W basic vs Color + Connectors vs Full) */}
                     {canPrint && (
                       <button
                         type="button"
-                        onClick={() => window.print()}
-                        title="Imprimir ficha actual"
+                        onClick={() => {
+                          if (!canPrintColors) {
+                            setBasicReportOpen(true);
+                          } else {
+                            window.print();
+                          }
+                        }}
+                        title={
+                          canPrintColors
+                            ? 'Imprimir ficha a colores'
+                            : 'Tu Plan Inicial imprime el Reporte Básico en Blanco y Negro'
+                        }
                         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-50 transition-colors cursor-pointer print:hidden"
                       >
                         <Printer className="w-3.5 h-3.5" />
-                        Imprimir
+                        {canPrintColors ? 'Imprimir (Color)' : 'Imprimir (B/N)'}
                       </button>
                     )}
 
@@ -1321,79 +1335,67 @@ export function App() {
 
               {/* Workspace Content */}
               <div className="p-6 space-y-5 max-w-[1750px] w-full mx-auto">
-                {monochrome && (
-                  <div className="bg-slate-100 border border-slate-300 rounded-xl px-4 py-2.5 text-xs text-slate-800 flex flex-wrap items-center justify-between gap-2">
-                    <span>
-                      <strong>Plan Inicial (Vista Básica B/N):</strong> estás consultando el pinout y reporte básico sin colores, sin conectores externos, sin diagrama ni descargas.
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setActiveView('user_panel')}
-                      className="font-bold text-slate-900 underline cursor-pointer"
-                    >
-                      Mejorar plan (Colores $100 / Ilimitado)
-                    </button>
-                  </div>
-                )}
-
-                <PinExplorerPanel
-                  activeTab={explorerTab}
-                  onChangeTab={(tab) => setExplorerTab(tab)}
-                  searchQuery={searchQuery}
-                  onChangeSearch={(q) => {
-                    setSearchQuery(q);
-                    if (q.trim()) {
+                <div className={!canPrintConnectors ? 'print-hide-bw' : ''}>
+                  <PinExplorerPanel
+                    activeTab={explorerTab}
+                    onChangeTab={(tab) => setExplorerTab(tab)}
+                    searchQuery={searchQuery}
+                    onChangeSearch={(q) => {
+                      setSearchQuery(q);
+                      if (q.trim()) {
+                        setActiveTypeFilter(null);
+                        setVisibleEcuTab('ALL');
+                      }
+                    }}
+                    componentConnectors={vehicleDetail.component_connectors}
+                    activeComponentId={activeComponentId}
+                    onSelectComponent={(id) => {
+                      setActiveComponentId(id);
+                      setSelectedCategory(null);
+                      setSelectedSubcategory(null);
+                      setSelectedCircuit(null);
+                      setSearchQuery('');
                       setActiveTypeFilter(null);
-                      setVisibleEcuTab('ALL');
-                    }
-                  }}
-                  componentConnectors={canViewConnectors ? vehicleDetail.component_connectors : []}
-                  activeComponentId={activeComponentId}
-                  onSelectComponent={(id) => {
-                    setActiveComponentId(id);
-                    setSelectedCategory(null);
-                    setSelectedSubcategory(null);
-                    setSelectedCircuit(null);
-                    setSearchQuery('');
-                    setActiveTypeFilter(null);
-                    if (id !== null) setVisibleEcuTab('ALL');
-                  }}
-                  onAddComponent={() => {
-                    setEditingComponent(null);
-                    setCompModalOpen(true);
-                  }}
-                  onReorderComponents={(ids) => handleReorderComponentConnectors(ids)}
-                  onSortComponentsByCode={handleSortComponentConnectorsByCode}
-                  ecuConnectors={vehicleDetail.ecu_connectors}
-                  selectedCategory={selectedCategory}
-                  selectedSubcategory={selectedSubcategory}
-                  onSelectCategory={(cat, sub = null) => {
-                    setSelectedCategory(cat);
-                    setSelectedSubcategory(sub ?? null);
-                    setActiveComponentId(null);
-                    setSelectedCircuit(null);
-                    setSearchQuery('');
-                    setActiveTypeFilter(null);
-                    if (cat) setVisibleEcuTab('ALL');
-                  }}
-                  selectedCircuit={selectedCircuit}
-                  onSelectCircuit={(ckt) => {
-                    setSelectedCircuit(ckt);
-                    setActiveComponentId(null);
-                    setSelectedCategory(null);
-                    setSelectedSubcategory(null);
-                    setSearchQuery('');
-                    setActiveTypeFilter(null);
-                    if (ckt) setVisibleEcuTab('ALL');
-                  }}
-                  hasActiveHighlight={activeHighlight !== null}
-                  onClearAll={clearAllHighlights}
-                  canEdit={canEditThisVehicle}
-                  canViewConnectors={canViewConnectors}
-                />
+                      if (id !== null) setVisibleEcuTab('ALL');
+                    }}
+                    onAddComponent={() => {
+                      setEditingComponent(null);
+                      setCompModalOpen(true);
+                    }}
+                    onReorderComponents={(ids) => handleReorderComponentConnectors(ids)}
+                    onSortComponentsByCode={handleSortComponentConnectorsByCode}
+                    ecuConnectors={vehicleDetail.ecu_connectors}
+                    selectedCategory={selectedCategory}
+                    selectedSubcategory={selectedSubcategory}
+                    onSelectCategory={(cat, sub = null) => {
+                      setSelectedCategory(cat);
+                      setSelectedSubcategory(sub ?? null);
+                      setActiveComponentId(null);
+                      setSelectedCircuit(null);
+                      setSearchQuery('');
+                      setActiveTypeFilter(null);
+                      if (cat) setVisibleEcuTab('ALL');
+                    }}
+                    selectedCircuit={selectedCircuit}
+                    onSelectCircuit={(ckt) => {
+                      setSelectedCircuit(ckt);
+                      setActiveComponentId(null);
+                      setSelectedCategory(null);
+                      setSelectedSubcategory(null);
+                      setSearchQuery('');
+                      setActiveTypeFilter(null);
+                      if (ckt) setVisibleEcuTab('ALL');
+                    }}
+                    hasActiveHighlight={activeHighlight !== null}
+                    onClearAll={clearAllHighlights}
+                    canEdit={canEditThisVehicle}
+                    canViewConnectors={true}
+                  />
+                </div>
 
-                {canViewConnectors && activeHighlight?.mode === 'component' && activeComponent && (
-                  <ComponentConnectorCard
+                {activeHighlight?.mode === 'component' && activeComponent && (
+                  <div className={!canPrintConnectors ? 'print-hide-bw' : ''}>
+                    <ComponentConnectorCard
                     component={activeComponent}
                     ecuConnectors={vehicleDetail.ecu_connectors}
                     pinTypeMap={pinTypeMap}
@@ -1415,6 +1417,7 @@ export function App() {
                     }}
                     onSelectEcuPin={(pin) => setSelectedPinId(pin.id)}
                   />
+                  </div>
                 )}
 
                 {activeHighlight && activeHighlight.mode !== 'component' && (
@@ -1446,7 +1449,6 @@ export function App() {
                   }}
                   canEdit={canEditThisVehicle}
                   canManageColors={canManageColors}
-                  monochrome={monochrome}
                 />
 
                 {canEditThisVehicle && brushType && (
@@ -1725,13 +1727,12 @@ export function App() {
                           pinTypeMap={pinTypeMap}
                           wireColorMap={wireColorMap}
                           activeHighlight={activeHighlight}
-                          allComponents={canViewConnectors ? vehicleDetail.component_connectors : []}
+                          allComponents={vehicleDetail.component_connectors}
                           activeTypeFilter={activeTypeFilter}
                           selectedPinId={selectedPinId}
                           brushType={canEditThisVehicle ? brushType : null}
                           pasteModeActive={canEditThisVehicle && pasteModeActive}
                           canEdit={canEditThisVehicle}
-                          monochrome={monochrome}
                           canMoveUp={fullIdx > 0}
                           canMoveDown={
                             fullIdx !== -1 && fullIdx < vehicleDetail.ecu_connectors.length - 1
@@ -1876,14 +1877,18 @@ export function App() {
         }}
       />
 
-      {/* Basic Pinout Report Modal */}
+      {/* Basic / Color Pinout Report Modal (Controls Print Tier: B/W vs Color + Connectors) */}
       {vehicleDetail && (
         <BasicReportModal
           open={basicReportOpen}
           vehicle={vehicleDetail}
           pinTypeMap={pinTypeMap}
+          wireColorMap={wireColorMap}
           canPrint={canPrint}
-          monochrome={monochrome}
+          printColors={canPrintColors}
+          printConnectors={canPrintConnectors}
+          planName={currentUser.role === 'admin' ? 'Administrador' : currentUser.plan?.name}
+          onUpgradeClick={() => setActiveView('user_panel')}
           onClose={() => setBasicReportOpen(false)}
         />
       )}

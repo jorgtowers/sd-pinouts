@@ -297,30 +297,27 @@ vehiclesRouter.get('/:id', async (req, res) => {
       pins: ecuPins.filter((p) => p.ecu_connector_id === conn.id),
     }));
 
-    // Enforce plan connector visibility: Plan Inicial does NOT receive external connectors
-    let componentConnectors: Record<string, unknown>[] = [];
-    if (user.permissions.can_view_connectors) {
-      const compConnRes = await pool.query(
-        'SELECT * FROM component_connectors WHERE vehicle_id = $1 ORDER BY sort_order ASC, id ASC',
-        [vehicleId]
+    // Load component connectors for normal on-screen view (print restrictions apply per plan)
+    const compConnRes = await pool.query(
+      'SELECT * FROM component_connectors WHERE vehicle_id = $1 ORDER BY sort_order ASC, id ASC',
+      [vehicleId]
+    );
+    const compConnectorIds = compConnRes.rows.map((c) => c.id);
+    let compPins: Record<string, unknown>[] = [];
+    if (compConnectorIds.length > 0) {
+      const cpRes = await pool.query(
+        `SELECT * FROM component_pins
+         WHERE component_connector_id = ANY($1::int[])
+         ORDER BY row_index ASC, col_index ASC`,
+        [compConnectorIds]
       );
-      const compConnectorIds = compConnRes.rows.map((c) => c.id);
-      let compPins: Record<string, unknown>[] = [];
-      if (compConnectorIds.length > 0) {
-        const cpRes = await pool.query(
-          `SELECT * FROM component_pins
-           WHERE component_connector_id = ANY($1::int[])
-           ORDER BY row_index ASC, col_index ASC`,
-          [compConnectorIds]
-        );
-        compPins = cpRes.rows;
-      }
-
-      componentConnectors = compConnRes.rows.map((conn) => ({
-        ...conn,
-        pins: compPins.filter((p) => p.component_connector_id === conn.id),
-      }));
+      compPins = cpRes.rows;
     }
+
+    const componentConnectors = compConnRes.rows.map((conn) => ({
+      ...conn,
+      pins: compPins.filter((p) => p.component_connector_id === conn.id),
+    }));
 
     res.json({
       ...vehicle,

@@ -95,16 +95,16 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const summarizePlanFeatures = (p: SubscriptionPlan) => {
     const parts: string[] = [];
     if (p.pricing_mode === 'per_ecu') {
-      parts.push(`$${p.price_per_ecu_usd}/ECU`);
+      parts.push(`$${p.price_per_ecu_usd}/ECU (sin tope)`);
     } else {
-      parts.push(p.max_ecus === null ? 'ECUs ilimitadas' : `Hasta ${p.max_ecus} ECUs`);
+      parts.push('Sin límite de ECUs');
     }
-    if (p.allow_export || p.allow_print) {
-      parts.push('Diagrama + Descargas');
+    if (p.allow_export) {
+      parts.push('Diagrama + Descargas PNG/SVG');
     } else if (p.allow_colors && p.allow_connectors) {
-      parts.push('Conectores + Colores');
+      parts.push('Impresión conectores + colores');
     } else {
-      parts.push('Pinout y reporte B/N');
+      parts.push('Impresión reporte B/N');
     }
     return parts.join(' · ');
   };
@@ -342,10 +342,10 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                             </div>
                             <div className="text-[10px] text-slate-500 mt-0.5">
                               {p.pricing_mode === 'per_ecu'
-                                ? 'B/N · Elige cant.'
-                                : p.max_ecus === null
-                                  ? 'ECUs ilimitadas'
-                                  : `Hasta ${p.max_ecus} ECUs`}
+                                ? 'Sin tope · Imp. B/N'
+                                : p.allow_export
+                                  ? 'Ilimitadas · Todo'
+                                  : 'Ilimitadas · Imp. Color'}
                             </div>
                           </button>
                         );
@@ -373,18 +373,18 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                           >
                             <Minus className="w-3.5 h-3.5" />
                           </button>
-                          <span className="w-8 text-center font-mono-tech text-sm font-bold">
-                            {contractedEcus}
-                          </span>
+                          <input
+                            type="number"
+                            min={1}
+                            value={contractedEcus}
+                            onChange={(e) =>
+                              setContractedEcus(Math.max(1, Number(e.target.value) || 1))
+                            }
+                            className="w-12 text-center font-mono-tech text-xs font-bold rounded-lg border border-slate-300 bg-white py-1"
+                          />
                           <button
                             type="button"
-                            onClick={() =>
-                              setContractedEcus((c) =>
-                                selectedPlan.max_ecus !== null
-                                  ? Math.min(selectedPlan.max_ecus, c + 1)
-                                  : c + 1
-                              )
-                            }
+                            onClick={() => setContractedEcus((c) => c + 1)}
                             className="w-7 h-7 rounded-lg border border-slate-300 bg-white flex items-center justify-center hover:bg-slate-100 cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" />

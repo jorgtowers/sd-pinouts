@@ -327,8 +327,7 @@ export function Sidebar({
                     {statusMeta.label}
                   </span>
                   <span className="text-[10px] text-slate-400">
-                    {v.ecu_connector_count ?? 0} ECU
-                    {permissions.can_view_connectors ? ` · ${v.component_connector_count ?? 0} con.` : ''}
+                    {v.ecu_connector_count ?? 0} ECU · {v.component_connector_count ?? 0} con.
                   </span>
                 </div>
               </button>

@@ -278,11 +278,12 @@ export function UserDashboard({
             <div className="space-y-2 text-xs">
               {(
                 [
-                  ['Pinout y reporte básico (B/N)', permissions.can_view],
-                  ['Pines y cables a colores', permissions.can_view_colors],
-                  ['Conectores externos e iluminación', permissions.can_view_connectors],
+                  ['Visualización en pantalla a colores', permissions.can_view],
+                  ['Imprimir reporte básico (Blanco y Negro)', permissions.can_print],
+                  ['Imprimir pines y reportes a colores', permissions.can_view_colors],
+                  ['Imprimir con conectores externos', permissions.can_view_connectors],
                   ['Diagrama de cableado interactivo', permissions.can_view_wiring_diagram],
-                  ['Imprimir y descargar PNG / SVG', permissions.can_export && permissions.can_print],
+                  ['Descargar imágenes PNG / SVG', permissions.can_export],
                   ['Solicitar ECUs del catálogo', permissions.can_request_ecus],
                   ['Gestionar técnicos del taller', permissions.can_manage_technicians],
                 ] as const
@@ -312,7 +313,7 @@ export function UserDashboard({
           <section className="bg-white rounded-2xl border border-slate-200 p-5">
             <h3 className="text-sm font-bold text-slate-900">Planes Disponibles</h3>
             <p className="text-xs text-slate-500 mt-0.5 mb-4">
-              En el Plan Inicial el precio se calcula multiplicando la cantidad de ECUs elegidas × $20/mes. Mejora a Profesional Color o Ilimitado cuando necesites más herramientas.
+              Ningún plan tiene límite de ECUs: en el Plan Inicial pagas $20/mes por cada ECU que elijas, y en Profesional Color o Ilimitado obtienes impresión a colores, diagrama y descargas según tu nivel.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
               {plans.map((p) => {
@@ -353,7 +354,7 @@ export function UserDashboard({
                       <p className="text-[11px] text-slate-600 mt-1.5">{p.description}</p>
 
                       {isPerEcu && (
-                        <div className="mt-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                        <div className="mt-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
                           <span className="text-[11px] font-semibold text-slate-700">
                             Cantidad de ECUs:
                           </span>
@@ -365,16 +366,16 @@ export function UserDashboard({
                             >
                               <Minus className="w-3 h-3" />
                             </button>
-                            <span className="w-7 text-center font-mono-tech text-xs font-bold">
-                              {ecuQuantity}
-                            </span>
+                            <input
+                              type="number"
+                              min={1}
+                              value={ecuQuantity}
+                              onChange={(e) => setEcuQuantity(Math.max(1, Number(e.target.value) || 1))}
+                              className="w-12 text-center font-mono-tech text-xs font-bold rounded-md border border-slate-300 bg-white py-0.5"
+                            />
                             <button
                               type="button"
-                              onClick={() =>
-                                setEcuQuantity((q) =>
-                                  p.max_ecus !== null ? Math.min(p.max_ecus, q + 1) : q + 1
-                                )
-                              }
+                              onClick={() => setEcuQuantity((q) => q + 1)}
                               className="w-6 h-6 rounded-md border border-slate-300 bg-white flex items-center justify-center hover:bg-slate-100 cursor-pointer"
                             >
                               <Plus className="w-3 h-3" />
@@ -387,20 +388,18 @@ export function UserDashboard({
                         <li className="flex items-center gap-1.5">
                           <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                           {isPerEcu
-                            ? `${ecuQuantity} ECU(s) seleccionadas (máx. ${p.max_ecus ?? '∞'})`
-                            : p.max_ecus === null
-                              ? 'ECUs aprobadas ilimitadas'
-                              : `Hasta ${p.max_ecus} ECUs aprobadas`}
+                            ? `${ecuQuantity} ECU(s) elegidas (sin tope máximo)`
+                            : 'Sin límite de ECUs aprobadas'}
                         </li>
                         <li className="flex items-center gap-1.5">
                           {p.allow_colors ? (
                             <Palette className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                           ) : (
-                            <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <Printer className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                           )}
                           {p.allow_colors
-                            ? 'Pines y cables a colores'
-                            : 'Vista básica B/N (sin colores)'}
+                            ? 'Impresión de reportes y pines a colores'
+                            : 'Impresión de reporte en Blanco y Negro'}
                         </li>
                         <li className="flex items-center gap-1.5">
                           {p.allow_connectors ? (
@@ -409,8 +408,8 @@ export function UserDashboard({
                             <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           )}
                           {p.allow_connectors
-                            ? 'Conectores externos incluidos'
-                            : 'Sin conectores externos'}
+                            ? 'Conectores externos incluidos al imprimir'
+                            : 'Sin conectores al imprimir'}
                         </li>
                         <li className="flex items-center gap-1.5">
                           {p.allow_wiring_diagram ? (
@@ -423,14 +422,14 @@ export function UserDashboard({
                             : 'Sin diagrama de cableado'}
                         </li>
                         <li className="flex items-center gap-1.5">
-                          {p.allow_export || p.allow_print ? (
+                          {p.allow_export ? (
                             <Download className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                           ) : (
-                            <Printer className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           )}
-                          {p.allow_export || p.allow_print
-                            ? 'Impresión y descarga PNG/SVG'
-                            : 'Sin descargas ni impresión'}
+                          {p.allow_export
+                            ? 'Descarga completa PNG / SVG'
+                            : 'Sin descarga PNG / SVG'}
                         </li>
                       </ul>
                     </div>

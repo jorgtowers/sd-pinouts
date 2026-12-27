@@ -92,11 +92,11 @@ export function computeEffectivePlanLimits(
     return { maxEcus: safeCount, monthlyPriceUsd: safeCount * 20 };
   }
   if (plan.pricing_mode === 'per_ecu') {
-    const capped = plan.max_ecus !== null ? Math.min(safeCount, plan.max_ecus) : safeCount;
+    // Ningún plan impone tope de ECUs: el cliente paga exactamente las ECUs que elija × precio/ECU
     const unit = Number(plan.price_per_ecu_usd || 20);
     return {
-      maxEcus: capped,
-      monthlyPriceUsd: Number((capped * unit).toFixed(2)),
+      maxEcus: safeCount,
+      monthlyPriceUsd: Number((safeCount * unit).toFixed(2)),
     };
   }
   return {
@@ -228,7 +228,9 @@ export async function buildAuthUserContext(userId: number): Promise<AuthUserCont
   const canClone = isAdmin;
   const canManageColors = isAdmin;
 
-  // Feature gates per subscription tier
+  // Feature gates per subscription tier:
+  // En pantalla TODOS ven colores normales; allow_colors / allow_connectors / allow_print
+  // controlan las capacidades de reporte e impresión por nivel.
   const canViewColors = isAdmin || (subscriptionActive && Boolean(plan?.allow_colors));
   const canViewConnectors = isAdmin || (subscriptionActive && Boolean(plan?.allow_connectors));
   const canViewWiringDiagram =
@@ -239,7 +241,7 @@ export async function buildAuthUserContext(userId: number): Promise<AuthUserCont
   const canExport =
     isAdmin || (subscriptionActive && Boolean(plan?.allow_export) && techExportAllowed);
   const canPrint =
-    isAdmin || (subscriptionActive && Boolean(plan?.allow_print) && techExportAllowed);
+    isAdmin || (subscriptionActive && Boolean(plan?.allow_print));
 
   const canRequestEcus = u.role === 'subscriber' && subscriptionActive;
   const canManageTechnicians =

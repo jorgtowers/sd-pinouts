@@ -72,7 +72,7 @@ authRouter.post('/register', async (req, res) => {
 
     let planId: number | null = null;
     let planAllowExport = false;
-    let safeContracted = Math.max(1, Math.min(100, Number(contracted_ecus) || 1));
+    const safeContracted = Math.max(1, Number(contracted_ecus) || 1);
 
     if (safeRole === 'subscriber') {
       const planRes = await pool.query(
@@ -89,11 +89,6 @@ authRouter.post('/register', async (req, res) => {
       if (chosen) {
         planId = chosen.id;
         planAllowExport = Boolean(chosen.allow_export);
-        if (chosen.pricing_mode === 'per_ecu' && chosen.max_ecus !== null) {
-          safeContracted = Math.min(safeContracted, Number(chosen.max_ecus));
-        } else if (chosen.pricing_mode === 'fixed' && chosen.max_ecus !== null) {
-          safeContracted = Number(chosen.max_ecus);
-        }
       }
     }
 
@@ -236,15 +231,10 @@ authRouter.post('/change-plan', requireAuth, async (req, res) => {
     }
 
     const newPlan = planRes.rows[0];
-    let nextContracted = Math.max(
+    const nextContracted = Math.max(
       1,
       Number(contracted_ecus ?? user.contracted_ecus ?? 1) || 1
     );
-    if (newPlan.pricing_mode === 'per_ecu' && newPlan.max_ecus !== null) {
-      nextContracted = Math.min(nextContracted, Number(newPlan.max_ecus));
-    } else if (newPlan.pricing_mode === 'fixed' && newPlan.max_ecus !== null) {
-      nextContracted = Number(newPlan.max_ecus);
-    }
 
     const { maxEcus: nextMax } = computeEffectivePlanLimits(
       {

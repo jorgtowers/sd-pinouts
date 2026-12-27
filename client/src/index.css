@@ -45,17 +45,56 @@
   animation: pinPulseGlow 1.9s ease-in-out infinite;
 }
 
+/* ── Control de impresión según nivel de suscripción ── */
 @media print {
-  .no-print-allowed * {
+  /* Sin permiso de impresión */
+  .print-tier-none * {
     display: none !important;
   }
-  .no-print-allowed::before {
-    content: "La impresión y descarga están disponibles exclusivamente en el Plan Ilimitado de PinoutLab.";
+  .print-tier-none::before {
+    content: "La impresión no está habilitada para tu nivel de suscripción actual.";
     display: block;
     padding: 40px;
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 600;
     color: #0f172a;
     text-align: center;
+  }
+
+  /* Plan Inicial: impresión estrictamente en Blanco y Negro y sin conectores externos */
+  .print-tier-bw {
+    filter: grayscale(100%) !important;
+    -webkit-filter: grayscale(100%) !important;
+    -webkit-print-color-adjust: economy !important;
+    print-color-adjust: economy !important;
+  }
+  .print-tier-bw .print-hide-bw {
+    display: none !important;
+  }
+
+  /* Plan Profesional Color ($100) y Plan Ilimitado: impresión fiel a colores */
+  .print-tier-color,
+  .print-tier-full {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Cuando un modal de reporte está abierto, imprimir solo el contenido del reporte */
+  body.printing-report .app-shell-root {
+    display: none !important;
+  }
+  .report-print-root {
+    position: static !important;
+    inset: auto !important;
+    background: white !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+  .report-print-card {
+    max-width: none !important;
+    max-height: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
   }
 }
