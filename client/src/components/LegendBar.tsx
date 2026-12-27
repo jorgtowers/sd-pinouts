@@ -11,6 +11,7 @@ interface LegendBarProps {
   onManageColors: () => void;
   canEdit: boolean;
   canManageColors: boolean;
+  monochrome?: boolean;
 }
 
 export function LegendBar({
@@ -22,12 +23,13 @@ export function LegendBar({
   onManageColors,
   canEdit,
   canManageColors,
+  monochrome = false,
 }: LegendBarProps) {
   return (
     <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
-          Colores:
+          {monochrome ? 'Tipos (B/N):' : 'Colores:'}
         </span>
         {pinTypes.map((meta) => {
           const isFiltered = activeTypeFilter === meta.key;
@@ -57,10 +59,12 @@ export function LegendBar({
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
               }`}
             >
-              <span
-                className="w-2.5 h-2.5 rounded-xs shrink-0 border border-black/15"
-                style={{ backgroundColor: meta.solidHex }}
-              />
+              {!monochrome && (
+                <span
+                  className="w-2.5 h-2.5 rounded-xs shrink-0 border border-black/15"
+                  style={{ backgroundColor: meta.solidHex }}
+                />
+              )}
               <span>{meta.label}</span>
             </button>
           );

@@ -3,14 +3,21 @@ import type { NextFunction, Request, Response } from 'express';
 import { pool } from './db.js';
 
 export type UserRole = 'admin' | 'subscriber' | 'technician';
+export type PlanPricingMode = 'per_ecu' | 'fixed';
 
 export interface PlanRecord {
   id: number;
   code: string;
   name: string;
   price_usd: number;
+  pricing_mode: PlanPricingMode;
+  price_per_ecu_usd: number;
   max_ecus: number | null;
+  allow_colors: boolean;
+  allow_connectors: boolean;
+  allow_wiring_diagram: boolean;
   allow_export: boolean;
+  allow_print: boolean;
   allow_create: boolean;
   allow_edit: boolean;
   max_technicians: number | null;
@@ -26,11 +33,20 @@ export interface EffectivePermissions {
   can_create: boolean;
   can_edit: boolean;
   can_delete: boolean;
+  can_clone: boolean;
   can_export: boolean;
+  can_print: boolean;
+  can_view_colors: boolean;
+  can_view_connectors: boolean;
+  can_view_wiring_diagram: boolean;
+  can_request_ecus: boolean;
   can_manage_colors: boolean;
   can_manage_technicians: boolean;
+  contracted_ecus: number;
+  monthly_price_usd: number;
   max_ecus: number | null;
   ecus_used: number;
+  pending_ecu_requests: number;
   remaining_ecus: number | null;
   max_technicians: number | null;
   technicians_used: number;
@@ -43,6 +59,7 @@ export interface AuthUserContext {
   role: UserRole;
   is_active: boolean;
   plan_id: number | null;
+  contracted_ecus: number;
   subscription_status: string;
   subscription_expires_at: string | null;
   parent_subscriber_id: number | null;
@@ -64,6 +81,28 @@ declare global {
       authToken?: string;
     }
   }
+}
+
+export function computeEffectivePlanLimits(
+  plan: Pick<PlanRecord, 'pricing_mode' | 'price_usd' | 'price_per_ecu_usd' | 'max_ecus'> | null,
+  contractedEcus: number
+): { maxEcus: number | null; monthlyPriceUsd: number } {
+  const safeCount = Math.max(1, Number(contractedEcus) || 1);
+  if (!plan) {
+    return { maxEcus: safeCount, monthlyPriceUsd: safeCount * 20 };
+  }
+  if (plan.pricing_mode === 'per_ecu') {
+    const capped = plan.max_ecus !== null ? Math.min(safeCount, plan.max_ecus) : safeCount;
+    const unit = Number(plan.price_per_ecu_usd || 20);
+    return {
+      maxEcus: capped,
+      monthlyPriceUsd: Number((capped * unit).toFixed(2)),
+    };
+  }
+  return {
+    maxEcus: plan.max_ecus,
+    monthlyPriceUsd: Number(plan.price_usd || 0),
+  };
 }
 
 export function hashPassword(password: string): string {
@@ -96,7 +135,7 @@ export async function buildAuthUserContext(userId: number): Promise<AuthUserCont
   if (userRes.rows.length === 0) return null;
   const u = userRes.rows[0];
 
-  // If technician belongs to a subscriber, inherit plan & subscription status from parent subscriber
+  // Technicians inherit plan, contracted_ecus & subscription status from parent subscriber
   let parentRow: Record<string, unknown> | null = null;
   if (u.role === 'technician' && u.parent_subscriber_id) {
     const pRes = await pool.query('SELECT * FROM users WHERE id = $1', [u.parent_subscriber_id]);
@@ -108,6 +147,15 @@ export async function buildAuthUserContext(userId: number): Promise<AuthUserCont
       ? (parentRow.plan_id as number | null)
       : (u.plan_id as number | null);
 
+  const effectiveContractedEcus = Math.max(
+    1,
+    Number(
+      u.role === 'technician' && parentRow
+        ? parentRow.contracted_ecus ?? 1
+        : u.contracted_ecus ?? 1
+    )
+  );
+
   let plan: PlanRecord | null = null;
   if (effectivePlanId) {
     const planRes = await pool.query('SELECT * FROM subscription_plans WHERE id = $1', [
@@ -118,6 +166,15 @@ export async function buildAuthUserContext(userId: number): Promise<AuthUserCont
       plan = {
         ...p,
         price_usd: Number(p.price_usd),
+        pricing_mode: (p.pricing_mode === 'per_ecu' ? 'per_ecu' : 'fixed') as PlanPricingMode,
+        price_per_ecu_usd: Number(p.price_per_ecu_usd ?? 20),
+        allow_colors: Boolean(p.allow_colors),
+        allow_connectors: Boolean(p.allow_connectors),
+        allow_wiring_diagram: Boolean(p.allow_wiring_diagram),
+        allow_export: Boolean(p.allow_export),
+        allow_print: Boolean(p.allow_print),
+        allow_create: Boolean(p.allow_create),
+        allow_edit: Boolean(p.allow_edit),
       };
     }
   }
@@ -125,11 +182,16 @@ export async function buildAuthUserContext(userId: number): Promise<AuthUserCont
   const effectiveOwnerId: number =
     u.role === 'technician' && u.parent_subscriber_id ? Number(u.parent_subscriber_id) : u.id;
 
-  const ecuCountRes = await pool.query(
-    'SELECT COUNT(*)::int AS count FROM vehicles WHERE owner_id = $1',
+  const accessCountRes = await pool.query(
+    `SELECT
+       COUNT(*) FILTER (WHERE status = 'approved')::int AS approved_count,
+       COUNT(*) FILTER (WHERE status = 'pending')::int AS pending_count
+     FROM user_vehicle_access
+     WHERE user_id = $1`,
     [effectiveOwnerId]
   );
-  const ecusUsed: number = ecuCountRes.rows[0].count;
+  const ecusUsed: number = accessCountRes.rows[0]?.approved_count ?? 0;
+  const pendingRequests: number = accessCountRes.rows[0]?.pending_count ?? 0;
 
   const techCountRes = await pool.query(
     "SELECT COUNT(*)::int AS count FROM users WHERE role = 'technician' AND parent_subscriber_id = $1",
@@ -150,23 +212,36 @@ export async function buildAuthUserContext(userId: number): Promise<AuthUserCont
   const notExpired = !rawExpires || new Date(rawExpires).getTime() > Date.now();
   const subscriptionActive = isAdmin || (rawStatus === 'active' && notExpired);
 
-  const maxEcus = isAdmin ? null : (plan?.max_ecus ?? 10);
-  const remainingEcus =
-    maxEcus === null ? null : Math.max(0, maxEcus - ecusUsed);
+  const { maxEcus: planMaxEcus, monthlyPriceUsd } = computeEffectivePlanLimits(
+    plan,
+    effectiveContractedEcus
+  );
+
+  const maxEcus = isAdmin ? null : planMaxEcus;
+  const remainingEcus = maxEcus === null ? null : Math.max(0, maxEcus - ecusUsed);
   const maxTechs = isAdmin ? null : (plan?.max_technicians ?? 0);
 
-  const canCreate =
-    isAdmin ||
-    (subscriptionActive && Boolean(u.can_create) && (plan ? Boolean(plan.allow_create) : true));
-  const canEdit =
-    isAdmin ||
-    (subscriptionActive && Boolean(u.can_edit) && (plan ? Boolean(plan.allow_edit) : true));
-  const canDelete =
-    isAdmin || (u.role === 'subscriber' && subscriptionActive && Boolean(u.can_edit));
+  // Business rule: ONLY Admin creates, edits, deletes, clones ECUs and manages color catalogs
+  const canCreate = isAdmin;
+  const canEdit = isAdmin;
+  const canDelete = isAdmin;
+  const canClone = isAdmin;
+  const canManageColors = isAdmin;
+
+  // Feature gates per subscription tier
+  const canViewColors = isAdmin || (subscriptionActive && Boolean(plan?.allow_colors));
+  const canViewConnectors = isAdmin || (subscriptionActive && Boolean(plan?.allow_connectors));
+  const canViewWiringDiagram =
+    isAdmin || (subscriptionActive && Boolean(plan?.allow_wiring_diagram));
+
+  // Technicians can be individually restricted on export by their subscriber
+  const techExportAllowed = u.role === 'technician' ? Boolean(u.can_export) : true;
   const canExport =
-    isAdmin ||
-    (subscriptionActive && Boolean(u.can_export) && (plan ? Boolean(plan.allow_export) : true));
-  const canManageColors = isAdmin || (u.role === 'subscriber' && canEdit);
+    isAdmin || (subscriptionActive && Boolean(plan?.allow_export) && techExportAllowed);
+  const canPrint =
+    isAdmin || (subscriptionActive && Boolean(plan?.allow_print) && techExportAllowed);
+
+  const canRequestEcus = u.role === 'subscriber' && subscriptionActive;
   const canManageTechnicians =
     isAdmin ||
     (u.role === 'subscriber' && subscriptionActive && (maxTechs === null || maxTechs > 0));
@@ -178,6 +253,7 @@ export async function buildAuthUserContext(userId: number): Promise<AuthUserCont
     role: u.role as UserRole,
     is_active: Boolean(u.is_active),
     plan_id: effectivePlanId,
+    contracted_ecus: effectiveContractedEcus,
     subscription_status: rawStatus,
     subscription_expires_at: rawExpires ? new Date(rawExpires).toISOString() : null,
     parent_subscriber_id: u.parent_subscriber_id,
@@ -196,11 +272,20 @@ export async function buildAuthUserContext(userId: number): Promise<AuthUserCont
       can_create: canCreate,
       can_edit: canEdit,
       can_delete: canDelete,
+      can_clone: canClone,
       can_export: canExport,
+      can_print: canPrint,
+      can_view_colors: canViewColors,
+      can_view_connectors: canViewConnectors,
+      can_view_wiring_diagram: canViewWiringDiagram,
+      can_request_ecus: canRequestEcus,
       can_manage_colors: canManageColors,
       can_manage_technicians: canManageTechnicians,
+      contracted_ecus: effectiveContractedEcus,
+      monthly_price_usd: isAdmin ? 0 : monthlyPriceUsd,
       max_ecus: maxEcus,
       ecus_used: ecusUsed,
+      pending_ecu_requests: pendingRequests,
       remaining_ecus: remainingEcus,
       max_technicians: maxTechs,
       technicians_used: techUsed,

@@ -38,6 +38,7 @@ interface PinExplorerPanelProps {
   hasActiveHighlight: boolean;
   onClearAll: () => void;
   canEdit: boolean;
+  canViewConnectors?: boolean;
 }
 
 export function PinExplorerPanel({
@@ -60,6 +61,7 @@ export function PinExplorerPanel({
   hasActiveHighlight,
   onClearAll,
   canEdit,
+  canViewConnectors = true,
 }: PinExplorerPanelProps) {
   const [draggedCompId, setDraggedCompId] = useState<number | null>(null);
   const [dragOverCompId, setDragOverCompId] = useState<number | null>(null);
@@ -121,21 +123,23 @@ export function PinExplorerPanel({
       {/* Top Row: Mode Tabs + Instant Search + Clear */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-0.5">
-          <button
-            type="button"
-            onClick={() => onChangeTab('connectors')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              activeTab === 'connectors'
-                ? 'bg-white text-slate-900 shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Cable className="w-3.5 h-3.5" />
-            Conectores
-            <span className="font-mono-tech text-[10px] px-1.5 py-0.2 rounded bg-slate-200/70 text-slate-700">
-              {componentConnectors.length}
-            </span>
-          </button>
+          {canViewConnectors && (
+            <button
+              type="button"
+              onClick={() => onChangeTab('connectors')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                activeTab === 'connectors'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Cable className="w-3.5 h-3.5" />
+              Conectores
+              <span className="font-mono-tech text-[10px] px-1.5 py-0.2 rounded bg-slate-200/70 text-slate-700">
+                {componentConnectors.length}
+              </span>
+            </button>
+          )}
 
           <button
             type="button"

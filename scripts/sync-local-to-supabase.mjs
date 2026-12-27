@@ -29,6 +29,7 @@ const TABLE_ORDER = [
   'wire_color_definitions',
   'wire_color_translations',
   'vehicles',
+  'user_vehicle_access',
   'ecu_connectors',
   'ecu_pins',
   'component_connectors',

@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  Cable,
   Check,
   CheckCircle2,
   Crown,
   Download,
   KeyRound,
   Lock,
+  Minus,
+  Palette,
   Plus,
+  Printer,
   Save,
   Shield,
   Trash2,
@@ -34,6 +38,9 @@ export function UserDashboard({
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [technicians, setTechnicians] = useState<TechnicianRow[]>([]);
 
+  // Per-ECU quantity state for dynamic pricing plans
+  const [ecuQuantity, setEcuQuantity] = useState<number>(Math.max(1, user.contracted_ecus || 1));
+
   // Profile form
   const [fullName, setFullName] = useState(user.full_name);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -44,11 +51,13 @@ export function UserDashboard({
   const [techName, setTechName] = useState('');
   const [techEmail, setTechEmail] = useState('');
   const [techPassword, setTechPassword] = useState('');
-  const [techCanCreate, setTechCanCreate] = useState(false);
-  const [techCanEdit, setTechCanEdit] = useState(true);
-  const [techCanExport, setTechCanExport] = useState(true);
+  const [techCanExport, setTechCanExport] = useState(false);
   const [addingTech, setAddingTech] = useState(false);
   const [changingPlanId, setChangingPlanId] = useState<number | null>(null);
+
+  useEffect(() => {
+    setEcuQuantity(Math.max(1, user.contracted_ecus || 1));
+  }, [user.contracted_ecus]);
 
   const loadData = useCallback(async () => {
     try {
@@ -86,12 +95,17 @@ export function UserDashboard({
     }
   };
 
-  const handleChangePlan = async (plan: SubscriptionPlan) => {
+  const handleChangePlan = async (plan: SubscriptionPlan, customQty?: number) => {
     setChangingPlanId(plan.id);
     try {
-      const updated = await api.changePlan(plan.id);
+      const qty = plan.pricing_mode === 'per_ecu' ? (customQty ?? ecuQuantity) : undefined;
+      const updated = await api.changePlan(plan.id, qty);
       onUserUpdated(updated);
-      onToast(`Suscripción cambiada a ${plan.name} ($${plan.price_usd}/mes)`);
+      const total =
+        plan.pricing_mode === 'per_ecu'
+          ? plan.price_per_ecu_usd * (qty ?? 1)
+          : plan.price_usd;
+      onToast(`Suscripción actualizada: ${plan.name} ($${total}/mes)`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Error al cambiar de plan');
     } finally {
@@ -107,8 +121,8 @@ export function UserDashboard({
         full_name: techName.trim(),
         email: techEmail.trim().toLowerCase(),
         password: techPassword,
-        can_create: techCanCreate,
-        can_edit: techCanEdit,
+        can_create: false,
+        can_edit: false,
         can_export: techCanExport,
       });
       setTechName('');
@@ -127,7 +141,7 @@ export function UserDashboard({
 
   const { permissions } = user;
   const usagePercent =
-    permissions.max_ecus !== null
+    permissions.max_ecus !== null && permissions.max_ecus > 0
       ? Math.min(100, Math.round((permissions.ecus_used / permissions.max_ecus) * 100))
       : 0;
 
@@ -172,7 +186,9 @@ export function UserDashboard({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    {user.role === 'technician' ? 'Suscripción del Taller Asociado' : 'Tu Suscripción Actual'}
+                    {user.role === 'technician'
+                      ? 'Suscripción del Taller Asociado'
+                      : 'Tu Suscripción Actual'}
                   </span>
                   <h3 className="text-lg font-bold text-slate-900 mt-0.5">
                     {user.role === 'admin'
@@ -193,16 +209,23 @@ export function UserDashboard({
                       : 'bg-red-100 text-red-700'
                   }`}
                 >
-                  {permissions.subscription_active ? 'Suscripción Activa' : `Estado: ${user.subscription_status}`}
+                  {permissions.subscription_active
+                    ? 'Suscripción Activa'
+                    : `Estado: ${user.subscription_status}`}
                 </span>
               </div>
 
               {user.plan && user.role !== 'admin' && (
-                <div className="mt-3 flex items-baseline gap-1.5">
+                <div className="mt-3 flex flex-wrap items-baseline gap-1.5">
                   <span className="font-mono-tech text-2xl font-bold text-slate-900">
-                    ${user.plan.price_usd}
+                    ${permissions.monthly_price_usd}
                   </span>
                   <span className="text-xs text-slate-500">USD / mes</span>
+                  {user.plan.pricing_mode === 'per_ecu' && (
+                    <span className="text-xs text-emerald-700 font-medium ml-1">
+                      ({permissions.contracted_ecus} ECU(s) × ${user.plan.price_per_ecu_usd})
+                    </span>
+                  )}
                   {user.subscription_expires_at && (
                     <span className="text-[11px] text-slate-400 ml-2 font-mono-tech">
                       · Vigente hasta {user.subscription_expires_at.slice(0, 10)}
@@ -212,9 +235,9 @@ export function UserDashboard({
               )}
 
               {/* ECU Quota Bar */}
-              <div className="mt-5 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="font-semibold text-slate-700">Capacidad de ECUs documentadas</span>
+              <div className="mt-5 p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-700">ECUs aprobadas en tu cuenta</span>
                   <span className="font-mono-tech font-bold text-slate-900">
                     {permissions.ecus_used} /{' '}
                     {permissions.max_ecus === null ? 'Ilimitadas' : permissions.max_ecus}
@@ -235,7 +258,12 @@ export function UserDashboard({
                   </div>
                 ) : (
                   <div className="text-[11px] text-emerald-700 font-medium">
-                    Plan sin límite de ECUs registradas.
+                    Plan sin límite de ECUs aprobadas.
+                  </div>
+                )}
+                {permissions.pending_ecu_requests > 0 && (
+                  <div className="text-[11px] text-amber-700 font-medium">
+                    Tienes {permissions.pending_ecu_requests} solicitud(es) pendiente(s) de aprobación por el administrador.
                   </div>
                 )}
               </div>
@@ -245,16 +273,17 @@ export function UserDashboard({
           {/* Effective Permissions Matrix */}
           <div className="md:col-span-5 bg-white rounded-2xl border border-slate-200 p-5">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
-              Permisos Activos de tu Nivel
+              Funciones Incluidas en tu Plan
             </h3>
             <div className="space-y-2 text-xs">
               {(
                 [
-                  ['Visualizar ECUs y modo espejo', permissions.can_view],
-                  ['Crear nuevas ECUs / vehículos', permissions.can_create],
-                  ['Editar pines, conectores y leyendas', permissions.can_edit],
-                  ['Descargar / Exportar PNG y SVG', permissions.can_export],
-                  ['Gestionar colores de pines y cables', permissions.can_manage_colors],
+                  ['Pinout y reporte básico (B/N)', permissions.can_view],
+                  ['Pines y cables a colores', permissions.can_view_colors],
+                  ['Conectores externos e iluminación', permissions.can_view_connectors],
+                  ['Diagrama de cableado interactivo', permissions.can_view_wiring_diagram],
+                  ['Imprimir y descargar PNG / SVG', permissions.can_export && permissions.can_print],
+                  ['Solicitar ECUs del catálogo', permissions.can_request_ecus],
                   ['Gestionar técnicos del taller', permissions.can_manage_technicians],
                 ] as const
               ).map(([label, allowed]) => (
@@ -283,11 +312,15 @@ export function UserDashboard({
           <section className="bg-white rounded-2xl border border-slate-200 p-5">
             <h3 className="text-sm font-bold text-slate-900">Planes Disponibles</h3>
             <p className="text-xs text-slate-500 mt-0.5 mb-4">
-              Escala tu suscripción en cualquier momento según la cantidad de ECUs de tu taller.
+              En el Plan Inicial el precio se calcula multiplicando la cantidad de ECUs elegidas × $20/mes. Mejora a Profesional Color o Ilimitado cuando necesites más herramientas.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
               {plans.map((p) => {
                 const isCurrent = user.plan_id === p.id;
+                const isPerEcu = p.pricing_mode === 'per_ecu';
+                const qtyChanged = isCurrent && isPerEcu && ecuQuantity !== user.contracted_ecus;
+                const computedPrice = isPerEcu ? p.price_per_ecu_usd * ecuQuantity : p.price_usd;
+
                 return (
                   <div
                     key={p.id}
@@ -306,48 +339,119 @@ export function UserDashboard({
                           </span>
                         )}
                       </div>
+
                       <div className="mt-2 font-mono-tech text-2xl font-bold text-slate-900">
-                        ${p.price_usd}
+                        ${computedPrice}
                         <span className="text-xs font-normal text-slate-500">/mes</span>
                       </div>
+                      {isPerEcu && (
+                        <div className="text-[11px] font-semibold text-emerald-700 mt-0.5">
+                          ${p.price_per_ecu_usd}/mes × {ecuQuantity} ECU(s)
+                        </div>
+                      )}
+
                       <p className="text-[11px] text-slate-600 mt-1.5">{p.description}</p>
-                      <ul className="mt-3 space-y-1 text-xs text-slate-700">
+
+                      {isPerEcu && (
+                        <div className="mt-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                          <span className="text-[11px] font-semibold text-slate-700">
+                            Cantidad de ECUs:
+                          </span>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setEcuQuantity((q) => Math.max(1, q - 1))}
+                              className="w-6 h-6 rounded-md border border-slate-300 bg-white flex items-center justify-center hover:bg-slate-100 cursor-pointer"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="w-7 text-center font-mono-tech text-xs font-bold">
+                              {ecuQuantity}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEcuQuantity((q) =>
+                                  p.max_ecus !== null ? Math.min(p.max_ecus, q + 1) : q + 1
+                                )
+                              }
+                              className="w-6 h-6 rounded-md border border-slate-300 bg-white flex items-center justify-center hover:bg-slate-100 cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      <ul className="mt-3 space-y-1.5 text-xs text-slate-700">
                         <li className="flex items-center gap-1.5">
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          {p.max_ecus === null ? 'ECUs ilimitadas' : `Hasta ${p.max_ecus} ECUs`}
+                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          {isPerEcu
+                            ? `${ecuQuantity} ECU(s) seleccionadas (máx. ${p.max_ecus ?? '∞'})`
+                            : p.max_ecus === null
+                              ? 'ECUs aprobadas ilimitadas'
+                              : `Hasta ${p.max_ecus} ECUs aprobadas`}
                         </li>
                         <li className="flex items-center gap-1.5">
-                          {p.allow_export ? (
-                            <Download className="w-3.5 h-3.5 text-emerald-600" />
+                          {p.allow_colors ? (
+                            <Palette className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                           ) : (
-                            <Lock className="w-3.5 h-3.5 text-slate-400" />
+                            <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           )}
-                          {p.allow_export ? 'Descarga PNG / SVG incluida' : 'Sin descargas'}
+                          {p.allow_colors
+                            ? 'Pines y cables a colores'
+                            : 'Vista básica B/N (sin colores)'}
                         </li>
                         <li className="flex items-center gap-1.5">
-                          <Wrench className="w-3.5 h-3.5 text-emerald-600" />
-                          {p.max_technicians === null
-                            ? 'Técnicos ilimitados'
-                            : `Hasta ${p.max_technicians} técnico(s)`}
+                          {p.allow_connectors ? (
+                            <Cable className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          ) : (
+                            <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          )}
+                          {p.allow_connectors
+                            ? 'Conectores externos incluidos'
+                            : 'Sin conectores externos'}
+                        </li>
+                        <li className="flex items-center gap-1.5">
+                          {p.allow_wiring_diagram ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          ) : (
+                            <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          )}
+                          {p.allow_wiring_diagram
+                            ? 'Diagrama de cableado interactivo'
+                            : 'Sin diagrama de cableado'}
+                        </li>
+                        <li className="flex items-center gap-1.5">
+                          {p.allow_export || p.allow_print ? (
+                            <Download className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          ) : (
+                            <Printer className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          )}
+                          {p.allow_export || p.allow_print
+                            ? 'Impresión y descarga PNG/SVG'
+                            : 'Sin descargas ni impresión'}
                         </li>
                       </ul>
                     </div>
 
                     <button
                       type="button"
-                      disabled={isCurrent || changingPlanId === p.id}
-                      onClick={() => handleChangePlan(p)}
+                      disabled={(isCurrent && !qtyChanged) || changingPlanId === p.id}
+                      onClick={() => handleChangePlan(p, isPerEcu ? ecuQuantity : undefined)}
                       className={`mt-4 w-full py-2 px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer disabled:cursor-default ${
-                        isCurrent
+                        isCurrent && !qtyChanged
                           ? 'bg-emerald-100 text-emerald-800'
                           : 'bg-slate-900 text-white hover:bg-slate-800'
                       }`}
                     >
-                      {isCurrent
-                        ? 'Plan activo'
-                        : changingPlanId === p.id
-                          ? 'Cambiando...'
-                          : `Cambiar a ${p.name}`}
+                      {changingPlanId === p.id
+                        ? 'Actualizando...'
+                        : qtyChanged
+                          ? `Actualizar a ${ecuQuantity} ECU(s) ($${computedPrice}/mes)`
+                          : isCurrent
+                            ? 'Plan activo'
+                            : `Elegir ${p.name}`}
                     </button>
                   </div>
                 );
@@ -367,7 +471,7 @@ export function UserDashboard({
                   {permissions.max_technicians === null ? '∞' : permissions.max_technicians})
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Agrega técnicos para que consulten tus ECUs y controla si pueden crear, editar o descargar imágenes.
+                  Tus técnicos consultan las mismas ECUs aprobadas de tu suscripción (modo lectura).
                 </p>
               </div>
             </div>
@@ -405,33 +509,17 @@ export function UserDashboard({
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700">
-                    <label className="flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={techCanCreate}
-                        onChange={(e) => setTechCanCreate(e.target.checked)}
-                        className="accent-slate-900"
-                      />
-                      Crear ECUs
-                    </label>
-                    <label className="flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={techCanEdit}
-                        onChange={(e) => setTechCanEdit(e.target.checked)}
-                        className="accent-slate-900"
-                      />
-                      Editar pines
-                    </label>
-                    <label className="flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={techCanExport}
-                        onChange={(e) => setTechCanExport(e.target.checked)}
-                        className="accent-slate-900"
-                      />
-                      Descargar PNG/SVG
-                    </label>
+                    {user.plan?.allow_export && (
+                      <label className="flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={techCanExport}
+                          onChange={(e) => setTechCanExport(e.target.checked)}
+                          className="accent-slate-900"
+                        />
+                        Permitir descargar / imprimir
+                      </label>
+                    )}
                   </div>
                   <button
                     type="submit"
@@ -457,30 +545,23 @@ export function UserDashboard({
                       <div className="text-[11px] font-mono-tech text-slate-500">{t.email}</div>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {(
-                        [
-                          ['can_create', 'Crear', t.can_create],
-                          ['can_edit', 'Editar', t.can_edit],
-                          ['can_export', 'Descargar', t.can_export],
-                        ] as const
-                      ).map(([field, lbl, val]) => (
+                      {user.plan?.allow_export && (
                         <button
-                          key={field}
                           type="button"
                           onClick={async () => {
-                            await api.updateMyTechnician(t.id, { [field]: !val });
-                            onToast(`Permiso "${lbl}" actualizado para ${t.full_name}`);
+                            await api.updateMyTechnician(t.id, { can_export: !t.can_export });
+                            onToast(`Permiso de descarga actualizado para ${t.full_name}`);
                             loadData();
                           }}
                           className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border cursor-pointer ${
-                            val
+                            t.can_export
                               ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
                               : 'bg-slate-100 border-slate-200 text-slate-400 line-through'
                           }`}
                         >
-                          {lbl}
+                          Descargar / Imprimir
                         </button>
-                      ))}
+                      )}
                       <button
                         type="button"
                         onClick={async () => {

@@ -13,17 +13,21 @@ import {
   LogOut,
   UserCog,
   Globe,
+  Lock,
+  Send,
 } from 'lucide-react';
 import { VALIDATION_STATUS_META } from '../constants/pinTypes';
 import type { AuthUser, VehicleSummary } from '../types';
 
 interface SidebarProps {
   currentUser: AuthUser;
-  activeView: 'workspace' | 'user_panel' | 'admin_panel';
+  activeView: 'workspace' | 'catalog' | 'user_panel' | 'admin_panel';
   vehicles: VehicleSummary[];
   selectedVehicleId: number | null;
+  pendingAdminRequests?: number;
   onSelectVehicle: (id: number) => void;
   onCreateVehicle: () => void;
+  onOpenCatalog: () => void;
   onOpenUserPanel: () => void;
   onOpenAdminPanel: () => void;
   onLogout: () => void;
@@ -34,29 +38,48 @@ export function Sidebar({
   activeView,
   vehicles,
   selectedVehicleId,
+  pendingAdminRequests = 0,
   onSelectVehicle,
   onCreateVehicle,
+  onOpenCatalog,
   onOpenUserPanel,
   onOpenAdminPanel,
   onLogout,
 }: SidebarProps) {
   const [query, setQuery] = useState('');
   const [makeFilter, setMakeFilter] = useState<string>('ALL');
+  const [visibilityFilter, setVisibilityFilter] = useState<'ALL' | 'public' | 'private'>('ALL');
+
+  const isAdmin = currentUser.role === 'admin';
 
   const makes = useMemo(() => {
     const set = new Set(vehicles.map((v) => v.make));
     return Array.from(set).sort();
   }, [vehicles]);
 
+  const visibilityCounts = useMemo(() => {
+    let pub = 0;
+    let priv = 0;
+    for (const v of vehicles) {
+      if (v.is_public_catalog) pub++;
+      else priv++;
+    }
+    return { all: vehicles.length, pub, priv };
+  }, [vehicles]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return vehicles.filter((v) => {
+      if (isAdmin) {
+        if (visibilityFilter === 'public' && !v.is_public_catalog) return false;
+        if (visibilityFilter === 'private' && v.is_public_catalog) return false;
+      }
       if (makeFilter !== 'ALL' && v.make !== makeFilter) return false;
       if (!q) return true;
       const hay = `${v.make} ${v.model} ${v.year} ${v.engine} ${v.ecu_code}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [vehicles, query, makeFilter]);
+  }, [vehicles, query, makeFilter, visibilityFilter, isAdmin]);
 
   const { permissions } = currentUser;
   const roleLabel =
@@ -67,7 +90,7 @@ export function Sidebar({
         : 'Técnico';
 
   return (
-    <aside className="w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col h-screen sticky top-0">
+    <aside className="w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col h-screen sticky top-0 print:hidden">
       {/* Brand header */}
       <div className="px-4 py-4 border-b border-slate-200 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
@@ -81,31 +104,53 @@ export function Sidebar({
             <p className="text-[11px] text-slate-500 mt-0.5">ECUs &amp; Conectores</p>
           </div>
         </div>
-        {permissions.can_create && (
+        {isAdmin && (
           <button
             onClick={onCreateVehicle}
             title="Registrar nuevo vehículo / ECU"
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            Nuevo
+            Nueva
           </button>
         )}
       </div>
 
-      {/* Quota Pill for Subscribers/Technicians */}
-      {currentUser.role !== 'admin' && (
-        <div className="px-3 py-2 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-[11px]">
-          <span className="text-slate-600 font-medium truncate">
-            {currentUser.plan ? `${currentUser.plan.name} ($${currentUser.plan.price_usd})` : 'Sin plan'}
-          </span>
-          <span className="font-mono-tech font-bold text-slate-800 shrink-0">
-            {permissions.ecus_used} / {permissions.max_ecus === null ? '∞' : permissions.max_ecus} ECUs
-          </span>
+      {/* Quota Pill & Request Catalog CTA for Subscribers/Technicians */}
+      {!isAdmin && (
+        <div className="px-3 py-2.5 bg-slate-50 border-b border-slate-200/80 space-y-2">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="text-slate-600 font-medium truncate">
+              {currentUser.plan
+                ? `${currentUser.plan.name} ($${permissions.monthly_price_usd}/mes)`
+                : 'Sin plan'}
+            </span>
+            <span className="font-mono-tech font-bold text-slate-800 shrink-0">
+              {permissions.ecus_used} / {permissions.max_ecus === null ? '∞' : permissions.max_ecus} ECUs
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenCatalog}
+            className={`w-full inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+              activeView === 'catalog'
+                ? 'bg-emerald-600 text-white border-emerald-600'
+                : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+            }`}
+          >
+            <Send className="w-3 h-3" />
+            Solicitar ECUs del Catálogo
+            {permissions.pending_ecu_requests > 0 && (
+              <span className="ml-1 px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[10px] font-mono-tech">
+                {permissions.pending_ecu_requests}
+              </span>
+            )}
+          </button>
         </div>
       )}
 
-      {/* Search & Filter */}
+      {/* Search & Filters */}
       <div className="p-3 border-b border-slate-100 space-y-2">
         <div className="relative">
           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -117,6 +162,32 @@ export function Sidebar({
             className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 transition-all"
           />
         </div>
+
+        {/* Admin Global vs Non-Public Visibility Filter */}
+        {isAdmin && (
+          <div className="grid grid-cols-3 gap-1">
+            {(
+              [
+                ['ALL', `Todas (${visibilityCounts.all})`],
+                ['public', `Global (${visibilityCounts.pub})`],
+                ['private', `Priv. (${visibilityCounts.priv})`],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setVisibilityFilter(key)}
+                className={`px-1.5 py-1 rounded-md text-[10px] font-semibold transition-colors cursor-pointer ${
+                  visibilityFilter === key
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {makes.length > 1 && (
           <div className="flex flex-wrap gap-1">
@@ -152,12 +223,24 @@ export function Sidebar({
         {filtered.length === 0 ? (
           <div className="text-center py-10 px-4">
             <Car className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-            <p className="text-xs font-medium text-slate-600">Sin vehículos</p>
-            <p className="text-[11px] text-slate-400 mt-1">
-              {permissions.can_create
-                ? 'Crea un vehículo para documentar su ECU y conectores.'
-                : 'No hay vehículos disponibles en tu cuenta.'}
+            <p className="text-xs font-medium text-slate-600">
+              {isAdmin ? 'Sin vehículos en este filtro' : 'Sin ECUs aprobadas aún'}
             </p>
+            <p className="text-[11px] text-slate-400 mt-1">
+              {isAdmin
+                ? 'Crea una nueva ECU para documentarla y publicarla en el catálogo.'
+                : 'Solicita ECUs desde el Catálogo Global para que el administrador las apruebe.'}
+            </p>
+            {!isAdmin && (
+              <button
+                type="button"
+                onClick={onOpenCatalog}
+                className="mt-3 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-semibold hover:bg-slate-800 cursor-pointer"
+              >
+                <Globe className="w-3 h-3" />
+                Ir al Catálogo
+              </button>
+            )}
           </div>
         ) : (
           filtered.map((v) => {
@@ -194,19 +277,32 @@ export function Sidebar({
                       {v.year} {v.engine ? `· ${v.engine}` : ''}
                     </div>
                   </div>
-                  {v.is_public_catalog && (
-                    <span
-                      title="ECU en catálogo compartido"
-                      className={`inline-flex items-center gap-0.5 text-[9px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${
-                        isSelected
-                          ? 'bg-white/15 text-emerald-300'
-                          : 'bg-emerald-50 text-emerald-700'
-                      }`}
-                    >
-                      <Globe className="w-2.5 h-2.5" />
-                      Catálogo
-                    </span>
-                  )}
+                  {isAdmin &&
+                    (v.is_public_catalog ? (
+                      <span
+                        title="Visible en Catálogo Global para solicitudes"
+                        className={`inline-flex items-center gap-0.5 text-[9px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${
+                          isSelected
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        }`}
+                      >
+                        <Globe className="w-2.5 h-2.5" />
+                        Global
+                      </span>
+                    ) : (
+                      <span
+                        title="No pública (solo visible para el administrador)"
+                        className={`inline-flex items-center gap-0.5 text-[9px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${
+                          isSelected
+                            ? 'bg-amber-500/20 text-amber-300'
+                            : 'bg-amber-50 text-amber-800 border border-amber-200'
+                        }`}
+                      >
+                        <Lock className="w-2.5 h-2.5" />
+                        No pública
+                      </span>
+                    ))}
                 </div>
 
                 {v.ecu_code && (
@@ -231,7 +327,8 @@ export function Sidebar({
                     {statusMeta.label}
                   </span>
                   <span className="text-[10px] text-slate-400">
-                    {v.ecu_connector_count ?? 0} ECU · {v.component_connector_count ?? 0} con.
+                    {v.ecu_connector_count ?? 0} ECU
+                    {permissions.can_view_connectors ? ` · ${v.component_connector_count ?? 0} con.` : ''}
                   </span>
                 </div>
               </button>
@@ -276,7 +373,7 @@ export function Sidebar({
             type="button"
             onClick={onOpenUserPanel}
             className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-              currentUser.role !== 'admin' ? 'col-span-2' : ''
+              !isAdmin ? 'col-span-2' : ''
             } ${
               activeView === 'user_panel'
                 ? 'bg-slate-900 text-white border-slate-900'
@@ -287,7 +384,7 @@ export function Sidebar({
             Mi Panel
           </button>
 
-          {currentUser.role === 'admin' && (
+          {isAdmin && (
             <button
               type="button"
               onClick={onOpenAdminPanel}
@@ -299,6 +396,11 @@ export function Sidebar({
             >
               <Shield className="w-3 h-3" />
               Admin
+              {pendingAdminRequests > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-red-600 text-white text-[9px] font-mono-tech">
+                  {pendingAdminRequests}
+                </span>
+              )}
             </button>
           )}
         </div>

@@ -44,3 +44,18 @@
 .pin-illuminated {
   animation: pinPulseGlow 1.9s ease-in-out infinite;
 }
+
+@media print {
+  .no-print-allowed * {
+    display: none !important;
+  }
+  .no-print-allowed::before {
+    content: "La impresión y descarga están disponibles exclusivamente en el Plan Ilimitado de PinoutLab.";
+    display: block;
+    padding: 40px;
+    font-size: 16px;
+    font-weight: 600;
+    color: #0f172a;
+    text-align: center;
+  }
+}

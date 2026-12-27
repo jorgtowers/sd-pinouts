@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { pool } from '../db.js';
 import {
   buildAuthUserContext,
+  computeEffectivePlanLimits,
   createSession,
   hashPassword,
   requireAuth,
@@ -10,13 +11,29 @@ import {
 
 export const authRouter = Router();
 
+function formatPlanRow(p: Record<string, unknown>) {
+  return {
+    ...p,
+    price_usd: Number(p.price_usd),
+    price_per_ecu_usd: Number(p.price_per_ecu_usd ?? 20),
+    pricing_mode: p.pricing_mode === 'per_ecu' ? 'per_ecu' : 'fixed',
+    allow_colors: Boolean(p.allow_colors),
+    allow_connectors: Boolean(p.allow_connectors),
+    allow_wiring_diagram: Boolean(p.allow_wiring_diagram),
+    allow_export: Boolean(p.allow_export),
+    allow_print: Boolean(p.allow_print),
+    allow_create: Boolean(p.allow_create),
+    allow_edit: Boolean(p.allow_edit),
+  };
+}
+
 // Public: list active subscription plans
 authRouter.get('/plans', async (_req, res) => {
   try {
     const { rows } = await pool.query(
       'SELECT * FROM subscription_plans WHERE is_active = TRUE ORDER BY sort_order ASC, price_usd ASC'
     );
-    res.json(rows.map((p) => ({ ...p, price_usd: Number(p.price_usd) })));
+    res.json(rows.map(formatPlanRow));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Error al cargar planes de suscripción' });
@@ -32,6 +49,7 @@ authRouter.post('/register', async (req, res) => {
       password,
       role = 'subscriber',
       plan_code = 'starter_20',
+      contracted_ecus = 1,
     } = req.body;
 
     if (!full_name || !email || !password) {
@@ -53,33 +71,37 @@ authRouter.post('/register', async (req, res) => {
     }
 
     let planId: number | null = null;
-    let planAllowExport = true;
+    let planAllowExport = false;
+    let safeContracted = Math.max(1, Math.min(100, Number(contracted_ecus) || 1));
+
     if (safeRole === 'subscriber') {
       const planRes = await pool.query(
-        'SELECT id, allow_export FROM subscription_plans WHERE code = $1 AND is_active = TRUE LIMIT 1',
+        'SELECT * FROM subscription_plans WHERE code = $1 AND is_active = TRUE LIMIT 1',
         [plan_code]
       );
-      if (planRes.rows.length > 0) {
-        planId = planRes.rows[0].id;
-        planAllowExport = Boolean(planRes.rows[0].allow_export);
-      } else {
-        const fallback = await pool.query(
-          'SELECT id, allow_export FROM subscription_plans WHERE is_active = TRUE ORDER BY sort_order ASC LIMIT 1'
-        );
-        planId = fallback.rows[0]?.id ?? null;
-        planAllowExport = Boolean(fallback.rows[0]?.allow_export ?? true);
+      const chosen =
+        planRes.rows[0] ??
+        (
+          await pool.query(
+            'SELECT * FROM subscription_plans WHERE is_active = TRUE ORDER BY sort_order ASC LIMIT 1'
+          )
+        ).rows[0];
+      if (chosen) {
+        planId = chosen.id;
+        planAllowExport = Boolean(chosen.allow_export);
+        if (chosen.pricing_mode === 'per_ecu' && chosen.max_ecus !== null) {
+          safeContracted = Math.min(safeContracted, Number(chosen.max_ecus));
+        } else if (chosen.pricing_mode === 'fixed' && chosen.max_ecus !== null) {
+          safeContracted = Number(chosen.max_ecus);
+        }
       }
     }
 
-    // Technicians default to read-only unless granted permissions by Admin or their Subscriber
-    const canCreate = safeRole === 'subscriber';
-    const canEdit = safeRole === 'subscriber';
-    const canExport = safeRole === 'subscriber' ? planAllowExport : false;
-
+    // Only Admin creates/edits ECUs; subscribers request & view approved ECUs
     const insertRes = await pool.query(
       `INSERT INTO users
-         (full_name, email, password_hash, role, is_active, plan_id, subscription_status, subscription_expires_at, can_create, can_edit, can_export)
-       VALUES ($1, $2, $3, $4, TRUE, $5, 'active', NOW() + INTERVAL '30 days', $6, $7, $8)
+         (full_name, email, password_hash, role, is_active, plan_id, contracted_ecus, subscription_status, subscription_expires_at, can_create, can_edit, can_export)
+       VALUES ($1, $2, $3, $4, TRUE, $5, $6, 'active', NOW() + INTERVAL '30 days', FALSE, FALSE, $7)
        RETURNING id`,
       [
         String(full_name).trim(),
@@ -87,9 +109,8 @@ authRouter.post('/register', async (req, res) => {
         hashPassword(String(password)),
         safeRole,
         planId,
-        canCreate,
-        canEdit,
-        canExport,
+        safeContracted,
+        safeRole === 'subscriber' ? planAllowExport : false,
       ]
     );
 
@@ -195,7 +216,7 @@ authRouter.put('/profile', requireAuth, async (req, res) => {
   }
 });
 
-// Subscriber changes their own plan
+// Subscriber changes their own plan and/or contracted ECU count
 authRouter.post('/change-plan', requireAuth, async (req, res) => {
   try {
     const user = req.authUser!;
@@ -204,7 +225,7 @@ authRouter.post('/change-plan', requireAuth, async (req, res) => {
       return;
     }
 
-    const { plan_id } = req.body;
+    const { plan_id, contracted_ecus } = req.body;
     const planRes = await pool.query(
       'SELECT * FROM subscription_plans WHERE id = $1 AND is_active = TRUE',
       [Number(plan_id)]
@@ -215,9 +236,29 @@ authRouter.post('/change-plan', requireAuth, async (req, res) => {
     }
 
     const newPlan = planRes.rows[0];
-    if (newPlan.max_ecus !== null && user.permissions.ecus_used > newPlan.max_ecus) {
+    let nextContracted = Math.max(
+      1,
+      Number(contracted_ecus ?? user.contracted_ecus ?? 1) || 1
+    );
+    if (newPlan.pricing_mode === 'per_ecu' && newPlan.max_ecus !== null) {
+      nextContracted = Math.min(nextContracted, Number(newPlan.max_ecus));
+    } else if (newPlan.pricing_mode === 'fixed' && newPlan.max_ecus !== null) {
+      nextContracted = Number(newPlan.max_ecus);
+    }
+
+    const { maxEcus: nextMax } = computeEffectivePlanLimits(
+      {
+        pricing_mode: newPlan.pricing_mode === 'per_ecu' ? 'per_ecu' : 'fixed',
+        price_usd: Number(newPlan.price_usd),
+        price_per_ecu_usd: Number(newPlan.price_per_ecu_usd ?? 20),
+        max_ecus: newPlan.max_ecus,
+      },
+      nextContracted
+    );
+
+    if (nextMax !== null && user.permissions.ecus_used > nextMax) {
       res.status(400).json({
-        error: `Actualmente tienes ${user.permissions.ecus_used} ECUs y el ${newPlan.name} permite hasta ${newPlan.max_ecus}. Elimina algunas ECUs o elige un plan superior.`,
+        error: `Actualmente tienes ${user.permissions.ecus_used} ECU(s) aprobadas y el plan seleccionado permite hasta ${nextMax}. Aumenta la cantidad de ECUs o elige un plan superior.`,
       });
       return;
     }
@@ -225,12 +266,13 @@ authRouter.post('/change-plan', requireAuth, async (req, res) => {
     await pool.query(
       `UPDATE users
        SET plan_id = $1,
+           contracted_ecus = $2,
            subscription_status = 'active',
            subscription_expires_at = NOW() + INTERVAL '30 days',
-           can_export = $2,
+           can_export = $3,
            updated_at = NOW()
-       WHERE id = $3`,
-      [newPlan.id, Boolean(newPlan.allow_export), user.id]
+       WHERE id = $4`,
+      [newPlan.id, nextContracted, Boolean(newPlan.allow_export), user.id]
     );
 
     const updated = await buildAuthUserContext(user.id);
@@ -275,7 +317,7 @@ authRouter.post('/my-technicians', requireAuth, async (req, res) => {
     const maxTechs = user.permissions.max_technicians;
     if (maxTechs !== null && user.permissions.technicians_used >= maxTechs) {
       res.status(403).json({
-        error: `Alcanzaste el límite de ${maxTechs} técnico(s) de tu plan. Actualiza a Profesional ($40) o Ilimitado ($100).`,
+        error: `Alcanzaste el límite de ${maxTechs} técnico(s) de tu plan. Mejora tu suscripción para añadir más técnicos.`,
       });
       return;
     }
@@ -284,8 +326,6 @@ authRouter.post('/my-technicians', requireAuth, async (req, res) => {
       full_name,
       email,
       password,
-      can_create = false,
-      can_edit = false,
       can_export = false,
       notes = '',
     } = req.body;
@@ -304,17 +344,16 @@ authRouter.post('/my-technicians', requireAuth, async (req, res) => {
 
     const { rows } = await pool.query(
       `INSERT INTO users
-         (full_name, email, password_hash, role, is_active, plan_id, subscription_status, parent_subscriber_id, can_create, can_edit, can_export, notes)
-       VALUES ($1, $2, $3, 'technician', TRUE, $4, 'active', $5, $6, $7, $8, $9)
+         (full_name, email, password_hash, role, is_active, plan_id, contracted_ecus, subscription_status, parent_subscriber_id, can_create, can_edit, can_export, notes)
+       VALUES ($1, $2, $3, 'technician', TRUE, $4, $5, 'active', $6, FALSE, FALSE, $7, $8)
        RETURNING id, full_name, email, role, is_active, can_create, can_edit, can_export, notes, created_at`,
       [
         String(full_name).trim(),
         cleanEmail,
         hashPassword(String(password)),
         user.plan_id,
+        user.contracted_ecus,
         user.id,
-        Boolean(can_create),
-        Boolean(can_edit),
         Boolean(can_export),
         notes,
       ]
@@ -330,20 +369,18 @@ authRouter.put('/my-technicians/:id', requireAuth, async (req, res) => {
   try {
     const user = req.authUser!;
     const techId = Number(req.params.id);
-    const { full_name, is_active, can_create, can_edit, can_export, notes } = req.body;
+    const { full_name, is_active, can_export, notes } = req.body;
 
     const { rows } = await pool.query(
       `UPDATE users
        SET full_name = COALESCE($1, full_name),
            is_active = COALESCE($2, is_active),
-           can_create = COALESCE($3, can_create),
-           can_edit = COALESCE($4, can_edit),
-           can_export = COALESCE($5, can_export),
-           notes = COALESCE($6, notes),
+           can_export = COALESCE($3, can_export),
+           notes = COALESCE($4, notes),
            updated_at = NOW()
-       WHERE id = $7 AND role = 'technician' AND parent_subscriber_id = $8
+       WHERE id = $5 AND role = 'technician' AND parent_subscriber_id = $6
        RETURNING id, full_name, email, role, is_active, can_create, can_edit, can_export, notes, created_at`,
-      [full_name, is_active, can_create, can_edit, can_export, notes, techId, user.id]
+      [full_name, is_active, can_export, notes, techId, user.id]
     );
 
     if (rows.length === 0) {

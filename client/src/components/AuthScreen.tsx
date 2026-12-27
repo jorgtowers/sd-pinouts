@@ -5,6 +5,8 @@ import {
   Crown,
   KeyRound,
   LogIn,
+  Minus,
+  Plus,
   Shield,
   UserPlus,
   Wrench,
@@ -26,6 +28,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'subscriber' | 'technician'>('subscriber');
   const [planCode, setPlanCode] = useState('starter_20');
+  const [contractedEcus, setContractedEcus] = useState(1);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +44,8 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       })
       .catch(() => {});
   }, []);
+
+  const selectedPlan = plans.find((p) => p.code === planCode) ?? plans[0] ?? null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,6 +63,10 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
           password,
           role,
           plan_code: role === 'subscriber' ? planCode : undefined,
+          contracted_ecus:
+            role === 'subscriber' && selectedPlan?.pricing_mode === 'per_ecu'
+              ? contractedEcus
+              : undefined,
         });
         setAuthToken(res.token);
         onAuthenticated(res.user);
@@ -83,6 +92,23 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     }
   };
 
+  const summarizePlanFeatures = (p: SubscriptionPlan) => {
+    const parts: string[] = [];
+    if (p.pricing_mode === 'per_ecu') {
+      parts.push(`$${p.price_per_ecu_usd}/ECU`);
+    } else {
+      parts.push(p.max_ecus === null ? 'ECUs ilimitadas' : `Hasta ${p.max_ecus} ECUs`);
+    }
+    if (p.allow_export || p.allow_print) {
+      parts.push('Diagrama + Descargas');
+    } else if (p.allow_colors && p.allow_connectors) {
+      parts.push('Conectores + Colores');
+    } else {
+      parts.push('Pinout y reporte B/N');
+    }
+    return parts.join(' · ');
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
       <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden">
@@ -100,10 +126,10 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             </div>
 
             <h2 className="text-xl font-bold mt-7 leading-snug">
-              Documenta, valida y exporta diagramas de ECUs y conectores.
+              Consulta pinouts, conectores y diagramas validados de ECUs.
             </h2>
             <p className="text-xs text-slate-400 mt-2 leading-relaxed">
-              Control de acceso por niveles (Administrador, Suscriptor y Técnico), versión espejo, alumbrado por conector/categoría/circuito y planes flexibles.
+              Solicita las ECUs que necesites del catálogo global, paga según tu plan y escala desde pinout básico ($20/ECU) hasta colores, conectores y descargas ilimitadas.
             </p>
 
             {/* Plan highlights */}
@@ -114,18 +140,17 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               {plans.map((p) => (
                 <div
                   key={p.id}
-                  className="rounded-xl bg-white/5 border border-white/10 px-3.5 py-2.5 flex items-center justify-between"
+                  className="rounded-xl bg-white/5 border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-2"
                 >
                   <div>
                     <div className="text-xs font-semibold text-white">{p.name}</div>
-                    <div className="text-[11px] text-slate-400">
-                      {p.max_ecus === null ? 'ECUs ilimitadas' : `Hasta ${p.max_ecus} ECUs`}
-                      {p.allow_export ? ' · Descargas PNG/SVG' : ''}
-                    </div>
+                    <div className="text-[11px] text-slate-400">{summarizePlanFeatures(p)}</div>
                   </div>
-                  <div className="font-mono-tech text-sm font-bold text-emerald-400">
-                    ${p.price_usd}
-                    <span className="text-[10px] font-normal text-slate-400">/mes</span>
+                  <div className="font-mono-tech text-sm font-bold text-emerald-400 shrink-0 text-right">
+                    ${p.pricing_mode === 'per_ecu' ? p.price_per_ecu_usd : p.price_usd}
+                    <span className="text-[10px] font-normal text-slate-400">
+                      {p.pricing_mode === 'per_ecu' ? '/ECU' : '/mes'}
+                    </span>
                   </div>
                 </div>
               ))}
@@ -154,7 +179,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 className="flex flex-col items-center gap-1 p-2 rounded-xl bg-white/10 hover:bg-white/15 text-[10px] font-semibold transition-colors cursor-pointer"
               >
                 <Crown className="w-3.5 h-3.5 text-emerald-400" />
-                Suscriptor $20
+                Suscriptor
               </button>
               <button
                 type="button"
@@ -205,8 +230,8 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
           </h3>
           <p className="text-xs text-slate-500 mt-1 mb-5">
             {mode === 'login'
-              ? 'Ingresa tus credenciales para acceder a tus ECUs y conectores.'
-              : 'Elige tu perfil (Suscriptor con plan o Técnico) y comienza a documentar.'}
+              ? 'Ingresa tus credenciales para acceder a tus ECUs aprobadas.'
+              : 'Elige tu perfil, tu plan y la cantidad de ECUs que necesitas.'}
           </p>
 
           {error && (
@@ -254,7 +279,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                           role === 'subscriber' ? 'text-slate-300' : 'text-slate-500'
                         }`}
                       >
-                        Crea/edita ECUs, gestiona técnicos y exporta
+                        Solicita ECUs del catálogo y gestiona técnicos
                       </div>
                     </button>
 
@@ -276,15 +301,15 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                           role === 'technician' ? 'text-slate-300' : 'text-slate-500'
                         }`}
                       >
-                        Consulta diagramas (permisos por Admin/Suscriptor)
+                        Consulta las ECUs aprobadas de su taller
                       </div>
                     </button>
                   </div>
                 </div>
 
                 {role === 'subscriber' && plans.length > 0 && (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <div className="space-y-2.5">
+                    <label className="block text-xs font-semibold text-slate-700">
                       Selecciona tu plan de suscripción
                     </label>
                     <div className="grid grid-cols-3 gap-2">
@@ -307,18 +332,66 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                               </span>
                             )}
                             <div className="font-mono-tech text-base font-bold text-slate-900">
-                              ${p.price_usd}
+                              ${p.pricing_mode === 'per_ecu' ? p.price_per_ecu_usd : p.price_usd}
+                              <span className="text-[10px] font-normal text-slate-500">
+                                {p.pricing_mode === 'per_ecu' ? '/ECU' : '/mes'}
+                              </span>
                             </div>
                             <div className="text-[11px] font-bold text-slate-800 mt-0.5">
                               {p.name}
                             </div>
                             <div className="text-[10px] text-slate-500 mt-0.5">
-                              {p.max_ecus === null ? 'ECUs ilimitadas' : `${p.max_ecus} ECUs`}
+                              {p.pricing_mode === 'per_ecu'
+                                ? 'B/N · Elige cant.'
+                                : p.max_ecus === null
+                                  ? 'ECUs ilimitadas'
+                                  : `Hasta ${p.max_ecus} ECUs`}
                             </div>
                           </button>
                         );
                       })}
                     </div>
+
+                    {selectedPlan?.pricing_mode === 'per_ecu' && (
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+                        <div>
+                          <div className="text-xs font-semibold text-slate-800">
+                            Cantidad de ECUs mensuales
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            ${selectedPlan.price_per_ecu_usd} × {contractedEcus} ECU(s) ={' '}
+                            <strong className="font-mono-tech text-slate-900">
+                              ${selectedPlan.price_per_ecu_usd * contractedEcus} USD/mes
+                            </strong>
+                          </div>
+                        </div>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setContractedEcus((c) => Math.max(1, c - 1))}
+                            className="w-7 h-7 rounded-lg border border-slate-300 bg-white flex items-center justify-center hover:bg-slate-100 cursor-pointer"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="w-8 text-center font-mono-tech text-sm font-bold">
+                            {contractedEcus}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setContractedEcus((c) =>
+                                selectedPlan.max_ecus !== null
+                                  ? Math.min(selectedPlan.max_ecus, c + 1)
+                                  : c + 1
+                              )
+                            }
+                            className="w-7 h-7 rounded-lg border border-slate-300 bg-white flex items-center justify-center hover:bg-slate-100 cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </>
@@ -358,12 +431,17 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               disabled={submitting}
               className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 disabled:opacity-60 transition-colors cursor-pointer"
             >
-              <KeyRound className="w-3.5 h-3.5" />
-              {submitting
-                ? 'Procesando...'
-                : mode === 'login'
-                  ? 'Entrar a PinoutLab'
-                  : 'Crear cuenta y entrar'}
+              {mode === 'login' ? (
+                <>
+                  <KeyRound className="w-3.5 h-3.5" />
+                  {submitting ? 'Ingresando...' : 'Entrar a PinoutLab'}
+                </>
+              ) : (
+                <>
+                  <UserPlus className="w-3.5 h-3.5" />
+                  {submitting ? 'Creando cuenta...' : 'Crear cuenta'}
+                </>
+              )}
             </button>
           </form>
         </div>

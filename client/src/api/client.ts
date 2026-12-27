@@ -1,9 +1,12 @@
 import type {
+  AdminEcuRequestRow,
   AdminOverview,
   AdminUserRow,
   AdminVehicleRow,
   AuthUser,
+  CatalogEcuItem,
   ComponentConnector,
+  EcuAccessStatus,
   EcuConnector,
   EcuPin,
   PinTypeDefinition,
@@ -71,6 +74,7 @@ export const api = {
     password: string;
     role: 'subscriber' | 'technician';
     plan_code?: string;
+    contracted_ecus?: number;
   }) =>
     request<{ token: string; user: AuthUser }>('/auth/register', {
       method: 'POST',
@@ -87,10 +91,10 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
-  changePlan: (plan_id: number) =>
+  changePlan: (plan_id: number, contracted_ecus?: number) =>
     request<AuthUser>('/auth/change-plan', {
       method: 'POST',
-      body: JSON.stringify({ plan_id }),
+      body: JSON.stringify({ plan_id, ...(contracted_ecus !== undefined ? { contracted_ecus } : {}) }),
     }),
 
   // Subscriber's own Technicians
@@ -148,6 +152,37 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ is_public_catalog }),
     }),
+  listAdminEcuRequests: () => request<AdminEcuRequestRow[]>('/admin/ecu-requests'),
+  reviewAdminEcuRequest: (
+    id: number,
+    payload: { status: EcuAccessStatus; admin_notes?: string; force?: boolean }
+  ) =>
+    request<Record<string, unknown>>(`/admin/ecu-requests/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  assignAdminEcuAccess: (payload: {
+    user_id: number;
+    vehicle_id: number;
+    admin_notes?: string;
+    force?: boolean;
+  }) =>
+    request<Record<string, unknown>>('/admin/ecu-access', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteAdminEcuAccess: (id: number) =>
+    request<void>(`/admin/ecu-access/${id}`, { method: 'DELETE' }),
+
+  // Subscriber Catalog & ECU Requests
+  listCatalogEcus: () => request<CatalogEcuItem[]>('/vehicles/catalog'),
+  requestCatalogEcu: (vehicleId: number, request_notes?: string) =>
+    request<Record<string, unknown>>(`/vehicles/${vehicleId}/request`, {
+      method: 'POST',
+      body: JSON.stringify({ request_notes: request_notes ?? '' }),
+    }),
+  cancelCatalogEcuRequest: (vehicleId: number) =>
+    request<void>(`/vehicles/${vehicleId}/request`, { method: 'DELETE' }),
 
   // Pin Types / Custom Colors
   listPinTypes: () => request<PinTypeDefinition[]>('/pin-types'),

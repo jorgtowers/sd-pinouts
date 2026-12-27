@@ -12,11 +12,14 @@ import {
   Download,
   FileImage,
   FileSpreadsheet,
+  FileText,
+  Globe,
   GripVertical,
   Layers,
   Lock,
   Pencil,
   Plus,
+  Printer,
   Sparkles,
   Trash2,
   X,
@@ -26,8 +29,10 @@ import {
 import { api, getAuthToken, setAuthToken } from './api/client';
 import { AdminDashboard } from './components/AdminDashboard';
 import { AuthScreen } from './components/AuthScreen';
+import { BasicReportModal } from './components/BasicReportModal';
 import { ComponentConnectorCard } from './components/ComponentConnectorCard';
 import { ComponentConnectorModal } from './components/ComponentConnectorModal';
+import { EcuCatalogView } from './components/EcuCatalogView';
 import { EcuConnectorModal } from './components/EcuConnectorModal';
 import { EcuGrid, type CellDensity } from './components/EcuGrid';
 import { ExcelImportModal } from './components/ExcelImportModal';
@@ -73,9 +78,10 @@ export function App() {
   // Authentication & Navigation View
   const [authChecking, setAuthChecking] = useState(true);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
-  const [activeView, setActiveView] = useState<'workspace' | 'user_panel' | 'admin_panel'>(
+  const [activeView, setActiveView] = useState<'workspace' | 'catalog' | 'user_panel' | 'admin_panel'>(
     'workspace'
   );
+  const [pendingAdminRequests, setPendingAdminRequests] = useState(0);
 
   // Workspace Data
   const [vehicles, setVehicles] = useState<VehicleSummary[]>([]);
@@ -123,6 +129,7 @@ export function App() {
   const [colorsModalTab, setColorsModalTab] = useState<ColorModalTab>('pin_types');
   const [excelModalOpen, setExcelModalOpen] = useState(false);
   const [wiringModalOpen, setWiringModalOpen] = useState(false);
+  const [basicReportOpen, setBasicReportOpen] = useState(false);
 
   // Export menu & Toast
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
@@ -253,12 +260,26 @@ export function App() {
     }
   }, []);
 
+  const loadAdminPendingCount = useCallback(async () => {
+    try {
+      const ov = await api.getAdminOverview();
+      setPendingAdminRequests(ov.pending_ecu_requests ?? 0);
+    } catch {
+      // ignore
+    }
+  }, []);
+
   useEffect(() => {
     if (!currentUser) return;
     loadPinTypes();
     loadWireColors();
     loadVehicles();
-  }, [currentUser?.id, loadPinTypes, loadWireColors, loadVehicles]);
+    if (currentUser.role === 'admin') {
+      loadAdminPendingCount();
+    } else {
+      setPendingAdminRequests(0);
+    }
+  }, [currentUser?.id, currentUser?.role, loadPinTypes, loadWireColors, loadVehicles, loadAdminPendingCount]);
 
   useEffect(() => {
     if (currentUser && selectedVehicleId !== null) {
@@ -285,8 +306,21 @@ export function App() {
 
   const canEditThisVehicle = Boolean(vehicleDetail?.can_edit_this);
   const canExport = Boolean(currentUser?.permissions.can_export);
+  const canPrint = Boolean(currentUser?.permissions.can_print);
   const canCreate = Boolean(currentUser?.permissions.can_create);
+  const canClone = Boolean(currentUser?.permissions.can_clone);
   const canManageColors = Boolean(currentUser?.permissions.can_manage_colors);
+  const canViewColors = Boolean(currentUser?.permissions.can_view_colors);
+  const canViewConnectors = Boolean(currentUser?.permissions.can_view_connectors);
+  const canViewWiringDiagram = Boolean(currentUser?.permissions.can_view_wiring_diagram);
+  const monochrome = !canViewColors;
+
+  useEffect(() => {
+    if (!canViewConnectors && explorerTab === 'connectors') {
+      setExplorerTab('categories');
+      setActiveComponentId(null);
+    }
+  }, [canViewConnectors, explorerTab]);
 
   const activeComponent = useMemo(() => {
     if (!vehicleDetail || activeComponentId === null) return null;
@@ -799,17 +833,19 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900">
+    <div className={`min-h-screen flex bg-slate-50 text-slate-900 ${!canPrint ? 'no-print-allowed' : ''}`}>
       <Sidebar
         currentUser={currentUser}
         activeView={activeView}
         vehicles={vehicles}
         selectedVehicleId={selectedVehicleId}
+        pendingAdminRequests={pendingAdminRequests}
         onSelectVehicle={(id) => {
           setSelectedVehicleId(id);
           setActiveView('workspace');
         }}
         onCreateVehicle={handleOpenCreateVehicle}
+        onOpenCatalog={() => setActiveView('catalog')}
         onOpenUserPanel={() => setActiveView('user_panel')}
         onOpenAdminPanel={() => setActiveView('admin_panel')}
         onLogout={handleLogout}
@@ -822,8 +858,35 @@ export function App() {
           onBack={() => {
             setActiveView('workspace');
             loadVehicles(selectedVehicleId ?? undefined);
+            loadAdminPendingCount();
+          }}
+          onOpenVehicle={(id) => {
+            setSelectedVehicleId(id);
+            setActiveView('workspace');
+            loadVehicles(id);
+            loadAdminPendingCount();
           }}
           onRefreshSession={refreshSession}
+          onToast={showToast}
+        />
+      ) : activeView === 'catalog' && currentUser.role !== 'admin' ? (
+        /* VIEW: SUBSCRIBER ECU CATALOG & REQUESTS */
+        <EcuCatalogView
+          user={currentUser}
+          onBack={() => {
+            setActiveView('workspace');
+            loadVehicles(selectedVehicleId ?? undefined);
+          }}
+          onOpenVehicle={(id) => {
+            setSelectedVehicleId(id);
+            setActiveView('workspace');
+            loadVehicles(id);
+          }}
+          onOpenUserPanel={() => setActiveView('user_panel')}
+          onRefreshSession={async () => {
+            await refreshSession();
+            await loadVehicles(selectedVehicleId ?? undefined);
+          }}
           onToast={showToast}
         />
       ) : activeView === 'user_panel' ? (
@@ -860,12 +923,16 @@ export function App() {
             <div className="flex-1 flex flex-col items-center justify-center p-10 text-center">
               <Car className="w-12 h-12 text-slate-300 mb-3" />
               <h2 className="text-base font-bold text-slate-800">
-                Comienza documentando tu primer vehículo
+                {canCreate
+                  ? 'Comienza documentando tu primer vehículo'
+                  : 'Aún no tienes ECUs aprobadas en tu listado'}
               </h2>
               <p className="text-xs text-slate-500 mt-1 max-w-md">
-                Agrega marca, modelo y año para diseñar los conectores de la ECU, su versión espejo y los conectores de sensores como CKP, CMP o TPS.
+                {canCreate
+                  ? 'Agrega marca, modelo y año para diseñar los conectores de la ECU, su versión espejo y los conectores de sensores.'
+                  : 'Explora el Catálogo Global y solicita las ECUs que necesites. En cuanto el administrador las apruebe aparecerán aquí.'}
               </p>
-              {canCreate && (
+              {canCreate ? (
                 <button
                   type="button"
                   onClick={handleOpenCreateVehicle}
@@ -873,6 +940,15 @@ export function App() {
                 >
                   <Plus className="w-4 h-4" />
                   Registrar vehículo
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setActiveView('catalog')}
+                  className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 cursor-pointer"
+                >
+                  <Globe className="w-4 h-4" />
+                  Explorar Catálogo y Solicitar ECUs
                 </button>
               )}
             </div>
@@ -904,6 +980,43 @@ export function App() {
                         );
                       })()}
 
+                      {currentUser.role === 'admin' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await api.updateVehicleVisibility(
+                              vehicleDetail.id,
+                              !vehicleDetail.is_public_catalog
+                            );
+                            showToast(
+                              !vehicleDetail.is_public_catalog
+                                ? 'ECU publicada en Catálogo Global'
+                                : 'ECU cambiada a No pública (privada)'
+                            );
+                            await Promise.all([
+                              loadVehicleDetail(vehicleDetail.id),
+                              loadVehicles(vehicleDetail.id),
+                            ]);
+                          }}
+                          title="Clic para cambiar entre Catálogo Global y No pública"
+                          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border cursor-pointer ${
+                            vehicleDetail.is_public_catalog
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                              : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                          }`}
+                        >
+                          {vehicleDetail.is_public_catalog ? (
+                            <>
+                              <Globe className="w-3 h-3" /> Catálogo Global
+                            </>
+                          ) : (
+                            <>
+                              <Lock className="w-3 h-3" /> No pública
+                            </>
+                          )}
+                        </button>
+                      )}
+
                       {!canEditThisVehicle && (
                         <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
                           <Lock className="w-3 h-3" />
@@ -920,7 +1033,7 @@ export function App() {
                         </span>
                       )}
 
-                      {canEditThisVehicle ? (
+                      {canEditThisVehicle && (
                         <>
                           <button
                             type="button"
@@ -932,6 +1045,25 @@ export function App() {
                           >
                             <Pencil className="w-3 h-3" /> Editar ficha
                           </button>
+                          {canClone && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  const cloned = await api.cloneVehicle(vehicleDetail.id);
+                                  showToast('ECU clonada como borrador privado');
+                                  await loadVehicles(cloned.id);
+                                } catch (err) {
+                                  showToast(
+                                    err instanceof Error ? err.message : 'No se pudo clonar la ECU'
+                                  );
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 text-slate-400 hover:text-emerald-700 cursor-pointer"
+                            >
+                              <CopyPlus className="w-3 h-3" /> Clonar ECU
+                            </button>
+                          )}
                           {currentUser.permissions.can_delete && (
                             <button
                               type="button"
@@ -953,28 +1085,6 @@ export function App() {
                             </button>
                           )}
                         </>
-                      ) : (
-                        canCreate && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              try {
-                                const cloned = await api.cloneVehicle(vehicleDetail.id);
-                                showToast('ECU clonada en tu cuenta para editarla libremente');
-                                await refreshSession();
-                                await loadVehicles(cloned.id);
-                              } catch (err) {
-                                showToast(
-                                  err instanceof Error ? err.message : 'No se pudo clonar la ECU'
-                                );
-                              }
-                            }}
-                            className="inline-flex items-center gap-1 text-emerald-700 font-semibold hover:underline cursor-pointer"
-                          >
-                            <CopyPlus className="w-3.5 h-3.5" />
-                            Clonar a mis ECUs para editar
-                          </button>
-                        )
                       )}
                     </div>
                   </div>
@@ -1024,16 +1134,57 @@ export function App() {
                       </button>
                     </div>
 
-                    {/* Classic Color Wiring Diagram Button */}
-                    {vehicleDetail.component_connectors.length > 0 && (
+                    {/* Basic Tabular Pinout Report Button (Available to all plans including Plan Inicial) */}
+                    <button
+                      type="button"
+                      onClick={() => setBasicReportOpen(true)}
+                      title="Ver reporte tabular básico de pines de esta ECU"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      Reporte Básico
+                    </button>
+
+                    {/* Classic Color Wiring Diagram Button (Plan Ilimitado / Admin only) */}
+                    {canViewWiringDiagram ? (
+                      vehicleDetail.component_connectors.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setWiringModalOpen(true)}
+                          title="Abrir diagrama clásico de cableado a colores (ECU ↔ Conectores)"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-sky-300 bg-sky-50 text-sky-800 text-xs font-semibold hover:bg-sky-100 transition-colors cursor-pointer"
+                        >
+                          <Cable className="w-3.5 h-3.5" />
+                          Diagrama Cableado
+                        </button>
+                      )
+                    ) : (
                       <button
                         type="button"
-                        onClick={() => setWiringModalOpen(true)}
-                        title="Abrir diagrama clásico de cableado a colores (ECU ↔ Conectores)"
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-sky-300 bg-sky-50 text-sky-800 text-xs font-semibold hover:bg-sky-100 transition-colors cursor-pointer"
+                        onClick={() => {
+                          showToast(
+                            'El Diagrama de Cableado interactivo está disponible en el Plan Ilimitado.'
+                          );
+                          setActiveView('user_panel');
+                        }}
+                        title="Disponible en el Plan Ilimitado"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-100 text-slate-500 text-xs font-semibold hover:bg-slate-200 transition-colors cursor-pointer"
                       >
-                        <Cable className="w-3.5 h-3.5" />
-                        Diagrama Cableado
+                        <Lock className="w-3.5 h-3.5" />
+                        Diagrama (Ilimitado)
+                      </button>
+                    )}
+
+                    {/* Print Button (Plan Ilimitado / Admin only) */}
+                    {canPrint && (
+                      <button
+                        type="button"
+                        onClick={() => window.print()}
+                        title="Imprimir ficha actual"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-50 transition-colors cursor-pointer print:hidden"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        Imprimir
                       </button>
                     )}
 
@@ -1170,6 +1321,21 @@ export function App() {
 
               {/* Workspace Content */}
               <div className="p-6 space-y-5 max-w-[1750px] w-full mx-auto">
+                {monochrome && (
+                  <div className="bg-slate-100 border border-slate-300 rounded-xl px-4 py-2.5 text-xs text-slate-800 flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      <strong>Plan Inicial (Vista Básica B/N):</strong> estás consultando el pinout y reporte básico sin colores, sin conectores externos, sin diagrama ni descargas.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveView('user_panel')}
+                      className="font-bold text-slate-900 underline cursor-pointer"
+                    >
+                      Mejorar plan (Colores $100 / Ilimitado)
+                    </button>
+                  </div>
+                )}
+
                 <PinExplorerPanel
                   activeTab={explorerTab}
                   onChangeTab={(tab) => setExplorerTab(tab)}
@@ -1181,7 +1347,7 @@ export function App() {
                       setVisibleEcuTab('ALL');
                     }
                   }}
-                  componentConnectors={vehicleDetail.component_connectors}
+                  componentConnectors={canViewConnectors ? vehicleDetail.component_connectors : []}
                   activeComponentId={activeComponentId}
                   onSelectComponent={(id) => {
                     setActiveComponentId(id);
@@ -1223,9 +1389,10 @@ export function App() {
                   hasActiveHighlight={activeHighlight !== null}
                   onClearAll={clearAllHighlights}
                   canEdit={canEditThisVehicle}
+                  canViewConnectors={canViewConnectors}
                 />
 
-                {activeHighlight?.mode === 'component' && activeComponent && (
+                {canViewConnectors && activeHighlight?.mode === 'component' && activeComponent && (
                   <ComponentConnectorCard
                     component={activeComponent}
                     ecuConnectors={vehicleDetail.ecu_connectors}
@@ -1279,6 +1446,7 @@ export function App() {
                   }}
                   canEdit={canEditThisVehicle}
                   canManageColors={canManageColors}
+                  monochrome={monochrome}
                 />
 
                 {canEditThisVehicle && brushType && (
@@ -1557,12 +1725,13 @@ export function App() {
                           pinTypeMap={pinTypeMap}
                           wireColorMap={wireColorMap}
                           activeHighlight={activeHighlight}
-                          allComponents={vehicleDetail.component_connectors}
+                          allComponents={canViewConnectors ? vehicleDetail.component_connectors : []}
                           activeTypeFilter={activeTypeFilter}
                           selectedPinId={selectedPinId}
                           brushType={canEditThisVehicle ? brushType : null}
                           pasteModeActive={canEditThisVehicle && pasteModeActive}
                           canEdit={canEditThisVehicle}
+                          monochrome={monochrome}
                           canMoveUp={fullIdx > 0}
                           canMoveDown={
                             fullIdx !== -1 && fullIdx < vehicleDetail.ecu_connectors.length - 1
@@ -1707,8 +1876,20 @@ export function App() {
         }}
       />
 
-      {/* Classic Color Wiring Schematic Modal */}
+      {/* Basic Pinout Report Modal */}
       {vehicleDetail && (
+        <BasicReportModal
+          open={basicReportOpen}
+          vehicle={vehicleDetail}
+          pinTypeMap={pinTypeMap}
+          canPrint={canPrint}
+          monochrome={monochrome}
+          onClose={() => setBasicReportOpen(false)}
+        />
+      )}
+
+      {/* Classic Color Wiring Schematic Modal (Plan Ilimitado / Admin) */}
+      {vehicleDetail && canViewWiringDiagram && (
         <WiringDiagramModal
           open={wiringModalOpen}
           vehicle={vehicleDetail}

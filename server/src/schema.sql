@@ -3,15 +3,28 @@ CREATE TABLE IF NOT EXISTS subscription_plans (
   code VARCHAR(40) UNIQUE NOT NULL,
   name VARCHAR(100) NOT NULL,
   price_usd NUMERIC(10, 2) NOT NULL DEFAULT 20.00,
+  pricing_mode VARCHAR(20) NOT NULL DEFAULT 'fixed',
+  price_per_ecu_usd NUMERIC(10, 2) NOT NULL DEFAULT 20.00,
   max_ecus INTEGER,
-  allow_export BOOLEAN DEFAULT TRUE,
-  allow_create BOOLEAN DEFAULT TRUE,
-  allow_edit BOOLEAN DEFAULT TRUE,
+  allow_export BOOLEAN DEFAULT FALSE,
+  allow_print BOOLEAN DEFAULT FALSE,
+  allow_colors BOOLEAN DEFAULT FALSE,
+  allow_connectors BOOLEAN DEFAULT FALSE,
+  allow_wiring_diagram BOOLEAN DEFAULT FALSE,
+  allow_create BOOLEAN DEFAULT FALSE,
+  allow_edit BOOLEAN DEFAULT FALSE,
   max_technicians INTEGER DEFAULT 1,
   description TEXT DEFAULT '',
   is_active BOOLEAN DEFAULT TRUE,
   sort_order INTEGER DEFAULT 0
 );
+
+ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS pricing_mode VARCHAR(20) NOT NULL DEFAULT 'fixed';
+ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS price_per_ecu_usd NUMERIC(10, 2) NOT NULL DEFAULT 20.00;
+ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS allow_print BOOLEAN DEFAULT FALSE;
+ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS allow_colors BOOLEAN DEFAULT FALSE;
+ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS allow_connectors BOOLEAN DEFAULT FALSE;
+ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS allow_wiring_diagram BOOLEAN DEFAULT FALSE;
 
 CREATE TABLE IF NOT EXISTS users (
   id SERIAL PRIMARY KEY,
@@ -21,16 +34,19 @@ CREATE TABLE IF NOT EXISTS users (
   role VARCHAR(30) NOT NULL DEFAULT 'subscriber',
   is_active BOOLEAN DEFAULT TRUE,
   plan_id INTEGER REFERENCES subscription_plans(id) ON DELETE SET NULL,
+  contracted_ecus INTEGER NOT NULL DEFAULT 1,
   subscription_status VARCHAR(30) DEFAULT 'active',
   subscription_expires_at TIMESTAMPTZ,
   parent_subscriber_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  can_create BOOLEAN DEFAULT TRUE,
-  can_edit BOOLEAN DEFAULT TRUE,
-  can_export BOOLEAN DEFAULT TRUE,
+  can_create BOOLEAN DEFAULT FALSE,
+  can_edit BOOLEAN DEFAULT FALSE,
+  can_export BOOLEAN DEFAULT FALSE,
   notes TEXT DEFAULT '',
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS contracted_ecus INTEGER NOT NULL DEFAULT 1;
 
 CREATE TABLE IF NOT EXISTS user_sessions (
   token VARCHAR(128) PRIMARY KEY,
@@ -59,6 +75,23 @@ ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS is_public_catalog BOOLEAN DEFAULT 
 CREATE INDEX IF NOT EXISTS idx_vehicles_owner ON vehicles(owner_id);
 CREATE INDEX IF NOT EXISTS idx_users_parent ON users(parent_subscriber_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON user_sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS user_vehicle_access (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  vehicle_id INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+  status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'revoked')),
+  request_notes TEXT DEFAULT '',
+  admin_notes TEXT DEFAULT '',
+  requested_at TIMESTAMPTZ DEFAULT NOW(),
+  reviewed_at TIMESTAMPTZ,
+  reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  UNIQUE (user_id, vehicle_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_uva_user ON user_vehicle_access(user_id);
+CREATE INDEX IF NOT EXISTS idx_uva_vehicle ON user_vehicle_access(vehicle_id);
+CREATE INDEX IF NOT EXISTS idx_uva_status ON user_vehicle_access(status);
 
 CREATE TABLE IF NOT EXISTS pin_type_definitions (
   id SERIAL PRIMARY KEY,

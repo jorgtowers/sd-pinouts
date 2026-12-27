@@ -1,13 +1,21 @@
 export type UserRole = 'admin' | 'subscriber' | 'technician';
 export type SubscriptionStatus = 'active' | 'pending' | 'expired' | 'cancelled';
+export type PlanPricingMode = 'per_ecu' | 'fixed';
+export type EcuAccessStatus = 'pending' | 'approved' | 'rejected' | 'revoked';
 
 export interface SubscriptionPlan {
   id: number;
   code: string;
   name: string;
   price_usd: number;
+  pricing_mode: PlanPricingMode;
+  price_per_ecu_usd: number;
   max_ecus: number | null;
+  allow_colors: boolean;
+  allow_connectors: boolean;
+  allow_wiring_diagram: boolean;
   allow_export: boolean;
+  allow_print: boolean;
   allow_create: boolean;
   allow_edit: boolean;
   max_technicians: number | null;
@@ -24,11 +32,20 @@ export interface EffectivePermissions {
   can_create: boolean;
   can_edit: boolean;
   can_delete: boolean;
+  can_clone: boolean;
   can_export: boolean;
+  can_print: boolean;
+  can_view_colors: boolean;
+  can_view_connectors: boolean;
+  can_view_wiring_diagram: boolean;
+  can_request_ecus: boolean;
   can_manage_colors: boolean;
   can_manage_technicians: boolean;
+  contracted_ecus: number;
+  monthly_price_usd: number;
   max_ecus: number | null;
   ecus_used: number;
+  pending_ecu_requests: number;
   remaining_ecus: number | null;
   max_technicians: number | null;
   technicians_used: number;
@@ -41,6 +58,7 @@ export interface AuthUser {
   role: UserRole;
   is_active: boolean;
   plan_id: number | null;
+  contracted_ecus: number;
   subscription_status: SubscriptionStatus;
   subscription_expires_at: string | null;
   parent_subscriber_id: number | null;
@@ -62,6 +80,7 @@ export interface AdminUserRow {
   role: UserRole;
   is_active: boolean;
   plan_id: number | null;
+  contracted_ecus: number;
   subscription_status: SubscriptionStatus;
   subscription_expires_at: string | null;
   parent_subscriber_id: number | null;
@@ -74,8 +93,13 @@ export interface AdminUserRow {
   plan_name: string | null;
   plan_code: string | null;
   plan_price_usd: number | null;
+  plan_pricing_mode?: PlanPricingMode | null;
+  plan_price_per_ecu_usd?: number | null;
   plan_max_ecus: number | null;
+  effective_max_ecus: number | null;
+  monthly_price_usd: number;
   ecus_count: number;
+  pending_ecus_count: number;
   technicians_count: number;
 }
 
@@ -86,6 +110,10 @@ export interface AdminOverview {
   active_subscribers: number;
   total_technicians: number;
   total_ecus: number;
+  public_ecus: number;
+  private_ecus: number;
+  pending_ecu_requests: number;
+  approved_ecu_assignments: number;
   estimated_mrr_usd: number;
 }
 
@@ -103,7 +131,59 @@ export interface AdminVehicleRow {
   owner_role: UserRole | null;
   is_public_catalog: boolean;
   ecu_connector_count: number;
+  component_connector_count: number;
+  configured_pins_count: number;
+  approved_subscribers_count: number;
+  pending_requests_count: number;
   updated_at: string;
+}
+
+export interface CatalogEcuItem {
+  id: number;
+  make: string;
+  model: string;
+  year: number;
+  engine: string;
+  ecu_code: string;
+  validation_status: ValidationStatus;
+  notes: string;
+  is_public_catalog: boolean;
+  updated_at: string;
+  ecu_connector_count: number;
+  component_connector_count: number;
+  configured_pins_count: number;
+  access_id: number | null;
+  access_status: EcuAccessStatus | null;
+  request_notes: string | null;
+  admin_notes: string | null;
+  requested_at: string | null;
+  reviewed_at: string | null;
+}
+
+export interface AdminEcuRequestRow {
+  id: number;
+  user_id: number;
+  vehicle_id: number;
+  status: EcuAccessStatus;
+  request_notes: string;
+  admin_notes: string;
+  requested_at: string;
+  reviewed_at: string | null;
+  subscriber_name: string;
+  subscriber_email: string;
+  subscriber_contracted_ecus: number;
+  subscriber_status: SubscriptionStatus;
+  subscriber_approved_count: number;
+  subscriber_max_ecus: number | null;
+  plan_name: string | null;
+  make: string;
+  model: string;
+  year: number;
+  engine: string;
+  ecu_code: string;
+  validation_status: ValidationStatus;
+  is_public_catalog: boolean;
+  reviewed_by_name: string | null;
 }
 
 export interface TechnicianRow {

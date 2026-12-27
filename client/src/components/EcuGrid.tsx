@@ -42,6 +42,7 @@ interface EcuGridProps {
   brushType: PinTypeKey | null;
   pasteModeActive: boolean;
   canEdit: boolean;
+  monochrome?: boolean;
   canMoveUp?: boolean;
   canMoveDown?: boolean;
   onMoveUp?: () => void;
@@ -65,6 +66,7 @@ export function EcuGrid({
   brushType,
   pasteModeActive,
   canEdit,
+  monochrome = false,
   canMoveUp = false,
   canMoveDown = false,
   onMoveUp,
@@ -74,7 +76,16 @@ export function EcuGrid({
   onEditConnector,
   onDeleteConnector,
 }: EcuGridProps) {
-  const shell = SHELL_COLORS[connector.shell_color] ?? SHELL_COLORS.blue;
+  const shell = monochrome
+    ? {
+        label: SHELL_COLORS[connector.shell_color]?.label ?? 'Neutro',
+        hex: '#475569',
+        frameBg: '#F8FAFC',
+        frameBorder: '#CBD5E1',
+        badgeBg: '#E2E8F0',
+        badgeText: '#1E293B',
+      }
+    : SHELL_COLORS[connector.shell_color] ?? SHELL_COLORS.blue;
 
   const matrix = useMemo(
     () => buildGridMatrix(connector.rows, connector.cols, connector.pins, mirrored),
@@ -309,6 +320,31 @@ export function EcuGrid({
                         pin.validated ? '✓ Validado' : '',
                       ].filter(Boolean);
 
+                      const cellBg = monochrome
+                        ? pin.pin_type === 'unused'
+                          ? '#FFFFFF'
+                          : '#F1F5F9'
+                        : meta.bgHex;
+                      const cellBorder = isIlluminated
+                        ? monochrome
+                          ? '#0F172A'
+                          : activeHighlight!.accentColor
+                        : isSelected
+                          ? '#0F172A'
+                          : monochrome
+                            ? pin.pin_type === 'unused'
+                              ? '#E2E8F0'
+                              : '#64748B'
+                            : meta.borderHex;
+                      const cellText = monochrome
+                        ? pin.pin_type === 'unused'
+                          ? '#94A3B8'
+                          : '#0F172A'
+                        : meta.textHex;
+                      const glowHex = monochrome
+                        ? '#0F172A'
+                        : activeHighlight?.accentColor ?? '#0EA5E9';
+
                       return (
                         <button
                           key={pin.id}
@@ -317,14 +353,10 @@ export function EcuGrid({
                           title={tooltipLines.join('\n')}
                           style={
                             {
-                              backgroundColor: meta.bgHex,
-                              borderColor: isIlluminated
-                                ? activeHighlight!.accentColor
-                                : isSelected
-                                  ? '#0F172A'
-                                  : meta.borderHex,
-                              color: meta.textHex,
-                              '--glow-color': activeHighlight?.accentColor ?? '#0EA5E9',
+                              backgroundColor: cellBg,
+                              borderColor: cellBorder,
+                              color: cellText,
+                              '--glow-color': glowHex,
                             } as React.CSSProperties
                           }
                           className={`${cellSizeClass} relative rounded-md border flex flex-col items-center justify-between py-1 px-0.5 transition-all select-none ${
@@ -342,7 +374,7 @@ export function EcuGrid({
                           } ${isDimmed ? 'opacity-25 hover:opacity-85' : 'opacity-100'}`}
                         >
                           {/* Top color accent bar */}
-                          {pin.pin_type !== 'unused' && !meta.isDarkSurface && (
+                          {!monochrome && pin.pin_type !== 'unused' && !meta.isDarkSurface && (
                             <span
                               className="w-full h-1 rounded-full shrink-0"
                               style={{ backgroundColor: meta.solidHex }}
@@ -358,7 +390,11 @@ export function EcuGrid({
                           {isIlluminated && highlightBadge ? (
                             <span
                               className="text-[7.5px] font-bold leading-none px-1 py-0.5 rounded-xs text-white truncate max-w-full"
-                              style={{ backgroundColor: activeHighlight!.accentColor }}
+                              style={{
+                                backgroundColor: monochrome
+                                  ? '#0F172A'
+                                  : activeHighlight!.accentColor,
+                              }}
                             >
                               {highlightBadge}
                             </span>
@@ -374,8 +410,8 @@ export function EcuGrid({
                             <span className="h-2" />
                           )}
 
-                          {/* Wire color micro-dot (top-right) */}
-                          {wire && (
+                          {/* Wire color micro-dot (top-right) — hidden in monochrome basic tier */}
+                          {!monochrome && wire && (
                             <span
                               className="w-2 h-2 rounded-full border border-black/25 absolute -top-0.5 -right-0.5"
                               style={{
@@ -388,13 +424,17 @@ export function EcuGrid({
 
                           {/* Validated micro-check (top-left) */}
                           {pin.validated && (
-                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 text-white flex items-center justify-center absolute -top-1 -left-1 shadow-xs">
+                            <span
+                              className={`w-2.5 h-2.5 rounded-full text-white flex items-center justify-center absolute -top-1 -left-1 shadow-xs ${
+                                monochrome ? 'bg-slate-700' : 'bg-emerald-500'
+                              }`}
+                            >
                               <Check className="w-1.5 h-1.5 stroke-[3]" />
                             </span>
                           )}
 
                           {/* Linked component tiny dot (bottom-right) */}
-                          {!activeHighlight && linkedList.length > 0 && (
+                          {!monochrome && !activeHighlight && linkedList.length > 0 && (
                             <span
                               className="w-1.5 h-1.5 rounded-full absolute bottom-0.5 right-0.5"
                               style={{ backgroundColor: linkedList[0].color }}
