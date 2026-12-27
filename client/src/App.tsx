@@ -17,6 +17,8 @@ import {
   GripVertical,
   Layers,
   Lock,
+  PanelRightClose,
+  PanelRightOpen,
   Pencil,
   Plus,
   Printer,
@@ -30,17 +32,16 @@ import { api, getAuthToken, setAuthToken } from './api/client';
 import { AdminDashboard } from './components/AdminDashboard';
 import { AuthScreen } from './components/AuthScreen';
 import { BasicReportModal } from './components/BasicReportModal';
-import { ComponentConnectorCard } from './components/ComponentConnectorCard';
 import { ComponentConnectorModal } from './components/ComponentConnectorModal';
+import { ConnectorsDrawer } from './components/ConnectorsDrawer';
 import { EcuCatalogView } from './components/EcuCatalogView';
 import { EcuConnectorModal } from './components/EcuConnectorModal';
 import { EcuGrid, type CellDensity } from './components/EcuGrid';
 import { ExcelImportModal } from './components/ExcelImportModal';
-import { GroupPinsSummaryCard } from './components/GroupPinsSummaryCard';
 import { LegendBar } from './components/LegendBar';
 import { PinColorsModal, type ColorModalTab } from './components/PinColorsModal';
 import { PinEditorDrawer } from './components/PinEditorDrawer';
-import { PinExplorerPanel, type ExplorerTab } from './components/PinExplorerPanel';
+import { type ExplorerTab } from './components/PinExplorerPanel';
 import { Sidebar } from './components/Sidebar';
 import { UserDashboard } from './components/UserDashboard';
 import { VehicleModal } from './components/VehicleModal';
@@ -130,6 +131,8 @@ export function App() {
   const [excelModalOpen, setExcelModalOpen] = useState(false);
   const [wiringModalOpen, setWiringModalOpen] = useState(false);
   const [basicReportOpen, setBasicReportOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [connectorsDrawerOpen, setConnectorsDrawerOpen] = useState(false);
 
   // Export menu & Toast
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
@@ -840,6 +843,8 @@ export function App() {
         vehicles={vehicles}
         selectedVehicleId={selectedVehicleId}
         pendingAdminRequests={pendingAdminRequests}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
         onSelectVehicle={(id) => {
           setSelectedVehicleId(id);
           setActiveView('workspace');
@@ -1089,8 +1094,41 @@ export function App() {
                     </div>
                   </div>
 
-                  {/* Primary Toolbar: Mirror Toggle, Zoom, Export */}
+                  {/* Primary Toolbar: Connectors Drawer Toggle, Mirror Toggle, Zoom, Report, Export */}
                   <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setConnectorsDrawerOpen((o) => !o)}
+                      title={
+                        connectorsDrawerOpen
+                          ? 'Cerrar panel lateral de conectores'
+                          : 'Abrir panel lateral de conectores y explorador'
+                      }
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer shadow-2xs print:hidden ${
+                        connectorsDrawerOpen
+                          ? 'bg-sky-600 text-white border-sky-700 hover:bg-sky-700'
+                          : activeHighlight
+                            ? 'bg-sky-50 text-sky-900 border-sky-300 hover:bg-sky-100'
+                            : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      {connectorsDrawerOpen ? (
+                        <PanelRightClose className="w-3.5 h-3.5" />
+                      ) : (
+                        <PanelRightOpen className="w-3.5 h-3.5" />
+                      )}
+                      Conectores
+                      <span
+                        className={`font-mono-tech text-[10px] px-1.5 py-0.2 rounded-md ${
+                          connectorsDrawerOpen
+                            ? 'bg-white/20 text-white'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {vehicleDetail.component_connectors.length}
+                      </span>
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => setMirrored((m) => !m)}
@@ -1334,101 +1372,48 @@ export function App() {
               </header>
 
               {/* Workspace Content */}
-              <div className="p-6 space-y-5 max-w-[1750px] w-full mx-auto">
-                <div className={!canPrintConnectors ? 'print-hide-bw' : ''}>
-                  <PinExplorerPanel
-                    activeTab={explorerTab}
-                    onChangeTab={(tab) => setExplorerTab(tab)}
-                    searchQuery={searchQuery}
-                    onChangeSearch={(q) => {
-                      setSearchQuery(q);
-                      if (q.trim()) {
-                        setActiveTypeFilter(null);
-                        setVisibleEcuTab('ALL');
-                      }
-                    }}
-                    componentConnectors={vehicleDetail.component_connectors}
-                    activeComponentId={activeComponentId}
-                    onSelectComponent={(id) => {
-                      setActiveComponentId(id);
-                      setSelectedCategory(null);
-                      setSelectedSubcategory(null);
-                      setSelectedCircuit(null);
-                      setSearchQuery('');
-                      setActiveTypeFilter(null);
-                      if (id !== null) setVisibleEcuTab('ALL');
-                    }}
-                    onAddComponent={() => {
-                      setEditingComponent(null);
-                      setCompModalOpen(true);
-                    }}
-                    onReorderComponents={(ids) => handleReorderComponentConnectors(ids)}
-                    onSortComponentsByCode={handleSortComponentConnectorsByCode}
-                    ecuConnectors={vehicleDetail.ecu_connectors}
-                    selectedCategory={selectedCategory}
-                    selectedSubcategory={selectedSubcategory}
-                    onSelectCategory={(cat, sub = null) => {
-                      setSelectedCategory(cat);
-                      setSelectedSubcategory(sub ?? null);
-                      setActiveComponentId(null);
-                      setSelectedCircuit(null);
-                      setSearchQuery('');
-                      setActiveTypeFilter(null);
-                      if (cat) setVisibleEcuTab('ALL');
-                    }}
-                    selectedCircuit={selectedCircuit}
-                    onSelectCircuit={(ckt) => {
-                      setSelectedCircuit(ckt);
-                      setActiveComponentId(null);
-                      setSelectedCategory(null);
-                      setSelectedSubcategory(null);
-                      setSearchQuery('');
-                      setActiveTypeFilter(null);
-                      if (ckt) setVisibleEcuTab('ALL');
-                    }}
-                    hasActiveHighlight={activeHighlight !== null}
-                    onClearAll={clearAllHighlights}
-                    canEdit={canEditThisVehicle}
-                    canViewConnectors={true}
-                  />
-                </div>
-
-                {activeHighlight?.mode === 'component' && activeComponent && (
-                  <div className={!canPrintConnectors ? 'print-hide-bw' : ''}>
-                    <ComponentConnectorCard
-                    component={activeComponent}
-                    ecuConnectors={vehicleDetail.ecu_connectors}
-                    pinTypeMap={pinTypeMap}
-                    wireColorMap={wireColorMap}
-                    canEdit={canEditThisVehicle}
-                    onToggleValidated={handleToggleComponentValidated}
-                    onClose={() => setActiveComponentId(null)}
-                    onEdit={(c) => {
-                      setEditingComponent(c);
-                      setCompModalOpen(true);
-                    }}
-                    onDelete={async (c) => {
-                      if (!window.confirm(`¿Eliminar el conector ${c.code} (${c.name})?`)) return;
-                      await api.deleteComponentConnector(c.id);
-                      setActiveComponentId(null);
-                      showToast(`Conector ${c.code} eliminado`);
-                      loadVehicleDetail(vehicleDetail.id);
-                      loadVehicles(vehicleDetail.id);
-                    }}
-                    onSelectEcuPin={(pin) => setSelectedPinId(pin.id)}
-                  />
+              <div
+                className={`p-6 space-y-5 max-w-[1750px] w-full mx-auto transition-all duration-200 ${
+                  connectorsDrawerOpen ? 'xl:pr-[476px]' : ''
+                }`}
+              >
+                {/* Compact active highlight bar when Connectors Drawer is closed */}
+                {activeHighlight && !connectorsDrawerOpen && (
+                  <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 shadow-2xs print-hide-bw">
+                    <div className="flex items-center gap-2 text-xs">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: activeHighlight.accentColor }}
+                      />
+                      <span className="font-semibold text-slate-900">
+                        Iluminando: {activeHighlight.title}
+                      </span>
+                      {activeHighlight.subtitle && (
+                        <span className="text-slate-500">· {activeHighlight.subtitle}</span>
+                      )}
+                      <span className="font-mono-tech text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                        {activeHighlight.pinBadges.size} pines
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 print:hidden">
+                      <button
+                        type="button"
+                        onClick={() => setConnectorsDrawerOpen(true)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 text-[11px] font-semibold hover:bg-sky-100 cursor-pointer"
+                      >
+                        <PanelRightOpen className="w-3 h-3" />
+                        Ver detalle
+                      </button>
+                      <button
+                        type="button"
+                        onClick={clearAllHighlights}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                        Limpiar
+                      </button>
+                    </div>
                   </div>
-                )}
-
-                {activeHighlight && activeHighlight.mode !== 'component' && (
-                  <GroupPinsSummaryCard
-                    highlight={activeHighlight}
-                    ecuConnectors={vehicleDetail.ecu_connectors}
-                    pinTypeMap={pinTypeMap}
-                    wireColorMap={wireColorMap}
-                    onSelectPin={(pin) => setSelectedPinId(pin.id)}
-                    onClose={clearAllHighlights}
-                  />
                 )}
 
                 <LegendBar
@@ -1876,6 +1861,84 @@ export function App() {
           }
         }}
       />
+
+      {/* Right-to-Left Collapsible Connectors Drawer */}
+      {activeView === 'workspace' && vehicleDetail && (
+        <ConnectorsDrawer
+          open={connectorsDrawerOpen}
+          onOpen={() => setConnectorsDrawerOpen(true)}
+          onClose={() => setConnectorsDrawerOpen(false)}
+          activeTab={explorerTab}
+          onChangeTab={(tab) => setExplorerTab(tab)}
+          searchQuery={searchQuery}
+          onChangeSearch={(q) => {
+            setSearchQuery(q);
+            if (q.trim()) {
+              setActiveTypeFilter(null);
+              setVisibleEcuTab('ALL');
+            }
+          }}
+          componentConnectors={vehicleDetail.component_connectors}
+          activeComponentId={activeComponentId}
+          activeComponent={activeComponent}
+          onSelectComponent={(id) => {
+            setActiveComponentId(id);
+            setSelectedCategory(null);
+            setSelectedSubcategory(null);
+            setSelectedCircuit(null);
+            setSearchQuery('');
+            setActiveTypeFilter(null);
+            if (id !== null) setVisibleEcuTab('ALL');
+          }}
+          onAddComponent={() => {
+            setEditingComponent(null);
+            setCompModalOpen(true);
+          }}
+          onEditComponent={(c) => {
+            setEditingComponent(c);
+            setCompModalOpen(true);
+          }}
+          onDeleteComponent={async (c) => {
+            if (!window.confirm(`¿Eliminar el conector ${c.code} (${c.name})?`)) return;
+            await api.deleteComponentConnector(c.id);
+            setActiveComponentId(null);
+            showToast(`Conector ${c.code} eliminado`);
+            loadVehicleDetail(vehicleDetail.id);
+            loadVehicles(vehicleDetail.id);
+          }}
+          onToggleComponentValidated={handleToggleComponentValidated}
+          onReorderComponents={(ids) => handleReorderComponentConnectors(ids)}
+          onSortComponentsByCode={handleSortComponentConnectorsByCode}
+          ecuConnectors={vehicleDetail.ecu_connectors}
+          selectedCategory={selectedCategory}
+          selectedSubcategory={selectedSubcategory}
+          onSelectCategory={(cat, sub = null) => {
+            setSelectedCategory(cat);
+            setSelectedSubcategory(sub ?? null);
+            setActiveComponentId(null);
+            setSelectedCircuit(null);
+            setSearchQuery('');
+            setActiveTypeFilter(null);
+            if (cat) setVisibleEcuTab('ALL');
+          }}
+          selectedCircuit={selectedCircuit}
+          onSelectCircuit={(ckt) => {
+            setSelectedCircuit(ckt);
+            setActiveComponentId(null);
+            setSelectedCategory(null);
+            setSelectedSubcategory(null);
+            setSearchQuery('');
+            setActiveTypeFilter(null);
+            if (ckt) setVisibleEcuTab('ALL');
+          }}
+          activeHighlight={activeHighlight}
+          onClearAll={clearAllHighlights}
+          pinTypeMap={pinTypeMap}
+          wireColorMap={wireColorMap}
+          onSelectEcuPin={(pin) => setSelectedPinId(pin.id)}
+          canEdit={canEditThisVehicle}
+        />
+      )}
 
       {/* Basic / Color Pinout Report Modal (Controls Print Tier: B/W vs Color + Connectors) */}
       {vehicleDetail && (

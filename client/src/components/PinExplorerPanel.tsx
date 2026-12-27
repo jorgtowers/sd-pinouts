@@ -39,6 +39,7 @@ interface PinExplorerPanelProps {
   onClearAll: () => void;
   canEdit: boolean;
   canViewConnectors?: boolean;
+  inDrawer?: boolean;
 }
 
 export function PinExplorerPanel({
@@ -62,6 +63,7 @@ export function PinExplorerPanel({
   onClearAll,
   canEdit,
   canViewConnectors = true,
+  inDrawer = false,
 }: PinExplorerPanelProps) {
   const [draggedCompId, setDraggedCompId] = useState<number | null>(null);
   const [dragOverCompId, setDragOverCompId] = useState<number | null>(null);
@@ -119,10 +121,16 @@ export function PinExplorerPanel({
   );
 
   return (
-    <section className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+    <section
+      className={
+        inDrawer
+          ? 'space-y-3'
+          : 'bg-white border border-slate-200 rounded-2xl p-4 space-y-3'
+      }
+    >
       {/* Top Row: Mode Tabs + Instant Search + Clear */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-0.5">
+      <div className={inDrawer ? 'space-y-2.5' : 'flex flex-wrap items-center justify-between gap-3'}>
+        <div className={`inline-flex rounded-xl bg-slate-100 p-1 gap-0.5 ${inDrawer ? 'w-full grid grid-cols-3' : ''}`}>
           {canViewConnectors && (
             <button
               type="button"
@@ -175,7 +183,7 @@ export function PinExplorerPanel({
         </div>
 
         {/* Instant Smart Search across categories, subcategories, circuits, functions, wires */}
-        <div className="flex items-center gap-2 flex-1 max-w-md min-w-[220px]">
+        <div className={`flex items-center gap-2 ${inDrawer ? 'w-full' : 'flex-1 max-w-md min-w-[220px]'}`}>
           <div className="relative flex-1">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -440,7 +448,7 @@ export function PinExplorerPanel({
 
       {/* Tab Content: Circuits */}
       {activeTab === 'circuits' && (
-        <div className="flex flex-wrap items-center gap-1.5 max-h-36 overflow-y-auto pr-1">
+        <div className={`flex flex-wrap items-center gap-1.5 ${inDrawer ? '' : 'max-h-36 overflow-y-auto pr-1'}`}>
           <button
             type="button"
             onClick={onClearAll}

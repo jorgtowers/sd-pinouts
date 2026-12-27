@@ -15,6 +15,8 @@ import {
   Globe,
   Lock,
   Send,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { VALIDATION_STATUS_META } from '../constants/pinTypes';
 import type { AuthUser, VehicleSummary } from '../types';
@@ -25,6 +27,8 @@ interface SidebarProps {
   vehicles: VehicleSummary[];
   selectedVehicleId: number | null;
   pendingAdminRequests?: number;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
   onSelectVehicle: (id: number) => void;
   onCreateVehicle: () => void;
   onOpenCatalog: () => void;
@@ -39,6 +43,8 @@ export function Sidebar({
   vehicles,
   selectedVehicleId,
   pendingAdminRequests = 0,
+  collapsed,
+  onToggleCollapse,
   onSelectVehicle,
   onCreateVehicle,
   onOpenCatalog,
@@ -89,31 +95,146 @@ export function Sidebar({
         ? 'Suscriptor'
         : 'Técnico';
 
+  // Collapsed slim vertical rail
+  if (collapsed) {
+    return (
+      <aside className="w-14 shrink-0 bg-white border-r border-slate-200 flex flex-col items-center py-3 justify-between h-screen sticky top-0 transition-all duration-200 print:hidden">
+        <div className="flex flex-col items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            title="Expandir menú de ECUs"
+            className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center hover:bg-slate-800 transition-colors cursor-pointer shadow-xs"
+          >
+            <PanelLeftOpen className="w-4 h-4" />
+          </button>
+
+          <div className="w-6 h-px bg-slate-200 my-0.5" />
+
+          {isAdmin ? (
+            <button
+              type="button"
+              onClick={onCreateVehicle}
+              title="Registrar nueva ECU"
+              className="w-9 h-9 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenCatalog}
+              title="Solicitar ECUs del Catálogo"
+              className={`relative w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer ${
+                activeView === 'catalog'
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+              }`}
+            >
+              <Send className="w-4 h-4" />
+              {permissions.pending_ecu_requests > 0 && (
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-500 text-white text-[9px] font-mono-tech font-bold flex items-center justify-center">
+                  {permissions.pending_ecu_requests}
+                </span>
+              )}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            title={`Ver listado de ECUs (${vehicles.length})`}
+            className="relative w-9 h-9 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+          >
+            <Car className="w-4 h-4" />
+            <span className="absolute -bottom-1 -right-1 px-1 rounded-full bg-slate-800 text-white text-[9px] font-mono-tech">
+              {vehicles.length}
+            </span>
+          </button>
+        </div>
+
+        <div className="flex flex-col items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenUserPanel}
+            title="Mi Panel"
+            className={`w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer ${
+              activeView === 'user_panel'
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            <UserCog className="w-4 h-4" />
+          </button>
+
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdminPanel}
+              title="Panel de Administración"
+              className={`relative w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer ${
+                activeView === 'admin_panel'
+                  ? 'bg-amber-600 text-white border-amber-600'
+                  : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+              }`}
+            >
+              <Shield className="w-4 h-4" />
+              {pendingAdminRequests > 0 && (
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-600 text-white text-[9px] font-mono-tech font-bold flex items-center justify-center">
+                  {pendingAdminRequests}
+                </span>
+              )}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onLogout}
+            title="Cerrar sesión"
+            className="w-9 h-9 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
+      </aside>
+    );
+  }
+
   return (
-    <aside className="w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col h-screen sticky top-0 print:hidden">
+    <aside className="w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col h-screen sticky top-0 transition-all duration-200 print:hidden">
       {/* Brand header */}
-      <div className="px-4 py-4 border-b border-slate-200 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shadow-xs">
+      <div className="px-4 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shadow-xs shrink-0">
             <Cpu className="w-4 h-4" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h1 className="text-sm font-bold tracking-tight text-slate-900 leading-none">
               PinoutLab
             </h1>
-            <p className="text-[11px] text-slate-500 mt-0.5">ECUs &amp; Conectores</p>
+            <p className="text-[11px] text-slate-500 mt-0.5 truncate">ECUs &amp; Conectores</p>
           </div>
         </div>
-        {isAdmin && (
+        <div className="flex items-center gap-1 shrink-0">
+          {isAdmin && (
+            <button
+              onClick={onCreateVehicle}
+              title="Registrar nuevo vehículo / ECU"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Nueva
+            </button>
+          )}
           <button
-            onClick={onCreateVehicle}
-            title="Registrar nuevo vehículo / ECU"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 transition-colors cursor-pointer"
+            type="button"
+            onClick={onToggleCollapse}
+            title="Colapsar menú de ECUs"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
-            Nueva
+            <PanelLeftClose className="w-4 h-4" />
           </button>
-        )}
+        </div>
       </div>
 
       {/* Quota Pill & Request Catalog CTA for Subscribers/Technicians */}
