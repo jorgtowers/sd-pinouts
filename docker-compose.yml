@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pinouts_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pinouts
+      POSTGRES_PASSWORD: pinouts_secret
+      POSTGRES_DB: pinouts_db
+    ports:
+      - "5434:5432"
+    volumes:
+      - pinouts_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pinouts -d pinouts_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pinouts_pgdata:
