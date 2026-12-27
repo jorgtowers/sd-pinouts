@@ -86,15 +86,35 @@
   .report-print-root {
     position: static !important;
     inset: auto !important;
-    background: white !important;
+    width: 100% !important;
+    height: auto !important;
+    background: #ffffff !important;
     padding: 0 !important;
     display: block !important;
+    backdrop-filter: none !important;
   }
   .report-print-card {
+    width: 100% !important;
     max-width: none !important;
     max-height: none !important;
+    height: auto !important;
     border: none !important;
+    border-radius: 0 !important;
     box-shadow: none !important;
     overflow: visible !important;
+    display: block !important;
+  }
+  .report-print-scroll {
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    padding: 12px 0 !important;
+  }
+  .report-print-root table {
+    page-break-inside: auto;
+  }
+  .report-print-root tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

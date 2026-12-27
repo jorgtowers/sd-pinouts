@@ -329,13 +329,13 @@ export async function seedPlansAndUsersIfEmpty(): Promise<number | null> {
       allow_colors: true,
       allow_connectors: true,
       allow_wiring_diagram: false,
-      allow_export: false,
+      allow_export: true,
       allow_print: true,
       allow_create: false,
       allow_edit: false,
       max_technicians: 5,
       description:
-        'Sin límite de ECUs aprobadas: impresión de reportes, conectores y pines a colores (sin diagrama de cableado ni descargas PNG/SVG).',
+        'Sin límite de ECUs aprobadas: impresión y descarga completa (PNG/SVG) de reportes, conectores y pines a colores (sin diagrama interactivo de cableado).',
       sort_order: 2,
     },
     {
@@ -354,7 +354,7 @@ export async function seedPlansAndUsersIfEmpty(): Promise<number | null> {
       allow_edit: false,
       max_technicians: null,
       description:
-        'Sin límite de ECUs aprobadas: todo habilitado — impresión completa a colores, diagrama de cableado interactivo y descarga PNG/SVG.',
+        'Sin límite de ECUs aprobadas: nivel premium total — incluye Diagrama de Cableado Interactivo + impresión y descarga completa (PNG/SVG) a colores.',
       sort_order: 3,
     },
   ];

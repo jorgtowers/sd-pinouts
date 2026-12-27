@@ -99,10 +99,10 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     } else {
       parts.push('Sin límite de ECUs');
     }
-    if (p.allow_export) {
-      parts.push('Diagrama + Descargas PNG/SVG');
-    } else if (p.allow_colors && p.allow_connectors) {
-      parts.push('Impresión conectores + colores');
+    if (p.allow_wiring_diagram) {
+      parts.push('Diagrama Interactivo + Todo');
+    } else if (p.allow_export) {
+      parts.push('Colores + Descargas PNG/SVG');
     } else {
       parts.push('Impresión reporte B/N');
     }

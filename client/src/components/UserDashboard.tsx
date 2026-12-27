@@ -377,8 +377,8 @@ export function UserDashboard({
                             <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           )}
                           {p.allow_wiring_diagram
-                            ? 'Diagrama de cableado interactivo'
-                            : 'Sin diagrama de cableado'}
+                            ? 'Diagrama de cableado interactivo (Premium)'
+                            : 'Sin diagrama interactivo (solo Plan Ilimitado)'}
                         </li>
                         <li className="flex items-center gap-1.5">
                           {p.allow_export ? (

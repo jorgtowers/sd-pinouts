@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { Cable, FileText, Lock, Palette, Printer, X } from 'lucide-react';
 import {
   getPinTypeMeta,
@@ -63,10 +64,9 @@ export function BasicReportModal({
     };
     window.addEventListener('afterprint', cleanup);
     window.print();
-    setTimeout(cleanup, 1500);
   };
 
-  return (
+  return createPortal(
     <div
       className={`report-print-root fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4 ${
         !canPrint ? 'print-tier-none' : monochrome ? 'print-tier-bw' : 'print-tier-color'
@@ -139,9 +139,12 @@ export function BasicReportModal({
         )}
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-6 select-text">
+        <div className="report-print-scroll flex-1 overflow-y-auto p-5 space-y-6 select-text">
           {rowsByConnector.map(({ connector, pins }) => (
-            <div key={connector.id} className="border border-slate-200 rounded-xl overflow-hidden">
+            <div
+              key={connector.id}
+              className="border border-slate-200 rounded-xl overflow-hidden break-inside-avoid-page"
+            >
               <div className="px-4 py-2.5 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
                 <div className="text-xs font-bold text-slate-900">
                   {connector.name}{' '}
@@ -314,6 +317,7 @@ export function BasicReportModal({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
